@@ -31,7 +31,6 @@ import {
   startOfLocalDay,
   type RecentListInput,
   type RecentSection,
-  type SidebarListMode,
   type SidebarProject,
   type SidebarRow,
 } from "@/lib/session-tree";
@@ -39,14 +38,12 @@ import {
   forgetRetiredSidebarKeys,
   loadArchiveCollapsed,
   loadGroupExpansion,
-  loadListMode,
   loadNonGitCwds,
   loadPinnedCollapsed,
   loadRecentCollapsed,
   rememberCwdGitStatus,
   saveArchiveCollapsed,
   saveGroupExpansion,
-  saveListMode,
   savePinnedCollapsed,
   saveRecentCollapsed,
 } from "@/lib/sidebar-prefs";
@@ -99,6 +96,7 @@ import {
 import { isPageAttended, subscribePageAttention } from "@/lib/user-attention";
 import { useI18n } from "@/hooks/useI18n";
 import { useIsMobile, useTouchRows } from "@/hooks/useIsMobile";
+import { useSidebarListMode } from "@/hooks/useSidebarListMode";
 import { useSessionUiState } from "@/hooks/useSessionUiState";
 import { archiveViewState, useSidebarMotion } from "@/hooks/useSidebarMotion";
 import { DirectoryPicker } from "./DirectoryPicker";
@@ -110,7 +108,6 @@ import { SidebarToast, type SidebarToastAction, type SidebarToastData } from "./
 import {
   ArchiveIcon,
   ChevronIcon,
-  ClockIcon,
   DotIcon,
   DotOutlineIcon,
   FolderOpenIcon,
@@ -511,8 +508,8 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
   const [missingCwd, setMissingCwd] = useState<string | null>(null);
   const nonGitCwdsRef = useRef<Set<string> | null>(null);
   nonGitCwdsRef.current ??= new Set(loadNonGitCwds());
-  const [sessionSearchOpen, setSessionSearchOpen] = useState(false);
   const [sessionSearchQuery, setSessionSearchQuery] = useState("");
+  const sessionSearchOpen = sessionSearchQuery.trim() !== "";
   const [fileManager, setFileManager] = useState<FileManagerAvailability | null>(null);
   const [runningSessionIds, setRunningSessionIds] = useState<Set<string>>(() => new Set());
   const [awaitingInputSessionIds, setAwaitingInputSessionIds] = useState<Set<string>>(() => new Set());
@@ -551,9 +548,8 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
   const [keptOpenGroups, setKeptOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [moreShown, setMoreShown] = useState<Readonly<Record<string, number>>>({});
   const [pinnedCollapsed, setPinnedCollapsed] = useState(false);
-  // The list by project (groups) or by date across projects, and the date
-  // sections folded there; both per browser.
-  const [listMode, setListMode] = useState<SidebarListMode>("projects");
+  // The list by project (groups) or by date across projects (Settings › General › Left sidebar).
+  const listMode = useSidebarListMode();
   const [recentCollapsed, setRecentCollapsed] = useState<readonly RecentSection[]>([]);
   // True once the mount effect below has put the browser's folds back: set
   // in the same batch, so a render that has it has them too.
@@ -690,13 +686,12 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
   }), [readIfSeen]);
 
   const headerRef = useRef<HTMLDivElement>(null);
-  const searchButtonRef = useRef<HTMLButtonElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const groups = loadGroupExpansion();
     if (Object.keys(groups).length > 0) setGroupExpansion(groups);
     if (loadPinnedCollapsed()) setPinnedCollapsed(true);
-    if (loadListMode() === "recent") setListMode("recent");
     const recentFolds = loadRecentCollapsed();
     if (recentFolds.length > 0) setRecentCollapsed(recentFolds);
     const archiveFolds = loadArchiveCollapsed();
@@ -1545,7 +1540,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
    * null): the toolbar row's search button, always there and enabled.
    */
   const selectedTabButton = useCallback(
-    () => searchButtonRef.current,
+    () => searchInputRef.current,
     [],
   );
 
@@ -1619,7 +1614,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     setMenu(null);
     setArchiveView(true);
     // Search results would cover it.
-    setSessionSearchOpen(false);
+    setSessionSearchQuery("");
     if (projectKey === undefined) return;
     if (archiveCollapsed.includes(projectKey)) {
       const next = archiveCollapsed.filter((key) => key !== projectKey);
@@ -2289,20 +2284,6 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     setMoreShown((prev) => showLessFamilies(prev, key));
   }, []);
 
-  // The toolbar's Sort by date: the list switches between project groups and
-  // the recent list, and the open session's row is brought into view in the
-  // list it switched to, as when it was opened. Its cell is always there, so
-  // the row's widths never change with the view: on the files tab or over
-  // the archive view it shows the session list, as the recent one (as the
-  // search opens the sessions' where the files have none to offer).
-  const handleToggleListMode = () => {
-    const listInView = !archiveView;
-    const next: SidebarListMode = listInView && listMode === "recent" ? "projects" : "recent";
-    if (!listInView && archiveView) setArchiveView(false);
-    setListMode(next);
-    saveListMode(next);
-    openRevealRef.current = selectedSessionId;
-  };
   const handleToggleRecentSection = (section: RecentSection) => {
     const next = recentCollapsed.includes(section)
       ? recentCollapsed.filter((item) => item !== section)
@@ -2682,8 +2663,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     onMoveGroup: moveProject,
   } as const;
 
-  const listModePressed = listMode === "recent" && !archiveView;
-  const fitHeader = useHeaderFit(headerRef, ["sessions", t("sidebar.new")].join("\n"));
+  const fitHeader = useHeaderFit(headerRef, "sessions");
   const archivedCount = model.archivedCount;
 
   return (
@@ -2708,39 +2688,62 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
       )}
       <div ref={headerRef} className="sidebar-header">
         <PiWebTitle onWidthChange={fitHeader} />
-        <span className="sidebar-header-spacer" />
+      </div>
+
+      <div style={{ padding: "8px 8px 4px", flexShrink: 0, display: "flex", flexDirection: "column", gap: 6 }}>
         <button
           type="button"
-          className="sidebar-new-button"
           onClick={handleNewSession}
           disabled={!newSessionCwd}
           title={newSessionCwd ? t("sidebar.newSessionTitle", { path: newSessionCwd }) : t("sidebar.selectProject")}
+          aria-label={t("sidebar.new")}
+          style={{
+            display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+            height: 36, padding: 0, background: "none", border: "1px solid var(--border)",
+            borderRadius: 9, color: "var(--text-muted)", cursor: newSessionCwd ? "pointer" : "default",
+            fontSize: 13, fontWeight: 500, opacity: newSessionCwd ? 1 : 0.45,
+          }}
+          onMouseEnter={(event) => { if (newSessionCwd) { event.currentTarget.style.background = "var(--bg-hover)"; event.currentTarget.style.color = "var(--text)"; } }}
+          onMouseLeave={(event) => { event.currentTarget.style.background = "none"; event.currentTarget.style.color = "var(--text-muted)"; }}
         >
-          <PlusIcon size={12} />
-          <span className="sidebar-new-label">{t("sidebar.new")}</span>
+          <PlusIcon size={14} />
+          <span>{t("sidebar.new")}</span>
         </button>
-        <button
-          ref={searchButtonRef}
-          type="button"
-          onClick={() => setSessionSearchOpen((open) => !open)}
-          title={t("sidebar.toggleSessionSearch")}
-          aria-label={t("sidebar.toggleSessionSearch")}
-          aria-expanded={sessionSearchOpen}
-          aria-controls="session-search-input"
-          className={`sidebar-search-toggle${sessionSearchOpen ? " is-active" : ""}`}
-        >
-          <SearchIcon size={16} />
-        </button>
-        <button
-          type="button"
-          className={`sidebar-search-toggle sidebar-list-mode-toggle${listModePressed ? " is-active" : ""}`}
-          aria-pressed={listModePressed}
-          aria-label={t("sidebar.listRecent")}
-          title={t("sidebar.listRecent")}
-          onClick={handleToggleListMode}
-        >
-          <ClockIcon size={15} />
-        </button>
+        <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
+          <span aria-hidden="true" style={{ position: "absolute", left: 10, display: "flex", color: "var(--text-dim)", pointerEvents: "none" }}>
+            <SearchIcon size={14} />
+          </span>
+          <input
+            ref={searchInputRef}
+            id="session-search-input"
+            type="search"
+            value={sessionSearchQuery}
+            maxLength={200}
+            aria-label={t("sidebar.searchSessions")}
+            placeholder={t("sidebar.searchSessions")}
+            onChange={(event) => setSessionSearchQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+                event.stopPropagation();
+                setSessionSearchQuery("");
+              }
+            }}
+            style={{
+              display: "block",
+              width: "100%",
+              minWidth: 0,
+              height: 36,
+              padding: "0 10px 0 30px",
+              boxSizing: "border-box",
+              border: "1px solid var(--border)",
+              borderRadius: 9,
+              background: "var(--bg)",
+              color: "var(--text)",
+              font: "inherit",
+              fontSize: 13,
+            }}
+          />
+        </div>
       </div>
 
       <div
@@ -2751,27 +2754,6 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
         className="sidebar-panel sidebar-sessions-panel"
         onScrollCapture={rememberScroll}
       >
-        {sessionSearchOpen && (
-          <div className="sidebar-search">
-            <input
-              id="session-search-input"
-              type="search"
-              autoFocus
-              value={sessionSearchQuery}
-              maxLength={200}
-              aria-label={t("sidebar.searchSessions")}
-              placeholder={t("sidebar.searchSessions")}
-              onChange={(event) => setSessionSearchQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape" && !event.nativeEvent.isComposing && event.keyCode !== 229) {
-                  event.stopPropagation();
-                  setSessionSearchQuery("");
-                }
-              }}
-              className="sidebar-search-input"
-            />
-          </div>
-        )}
         <SessionSearch
           open={sessionSearchOpen}
           query={sessionSearchQuery}

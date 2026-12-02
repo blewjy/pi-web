@@ -15,6 +15,7 @@ import {
   useChatAppearance,
 } from "@/hooks/useChatAppearance";
 import { useEnterSendMode, setEnterSendMode } from "@/hooks/useEnterSendMode";
+import { useSidebarListMode, setSidebarListMode } from "@/hooks/useSidebarListMode";
 import { sendAgentCommand } from "@/lib/agent-client";
 import { clearStoredDrafts } from "@/lib/draft-store";
 import type { ProjectTrustStatus, ToolSettingsResponse } from "@/lib/api-types";
@@ -98,6 +99,7 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
   const { preference, setThemePreference } = useTheme();
   const { width: chatContentWidth, setWidth: setChatContentWidth, fontSize, setFontSize } = useChatAppearance();
   const enterSendMode = useEnterSendMode();
+  const sidebarListMode = useSidebarListMode();
   const [shellSettings, setShellSettings] = useState<ToolSettingsResponse | null>(null);
   const [shellSaving, setShellSaving] = useState(false);
   const [shellError, setShellError] = useState<string | null>(null);
@@ -483,6 +485,43 @@ function GeneralSettings({ sessionId, onSessionReloaded, quoteSelectionEnabled, 
         </div>
         <p id="settings-notices-description" className="settings-general-description">{t("settings.noticesDescription")}</p>
         {noticesError && <p role="alert" className="settings-general-error">{noticesError}</p>}
+      </section>
+
+      <section className="settings-general-section">
+        <h3 className="settings-general-heading">{t("settings.leftSidebar")}</h3>
+        <div className="settings-chat-options">
+          <div
+            className="settings-chat-option settings-chat-switch-option"
+            role="radiogroup"
+            aria-label={t("settings.sessionOrder")}
+          >
+            <span>{t("settings.sessionOrder")}</span>
+            <div className="settings-send-mode-options">
+              <label className="settings-send-mode-option">
+                <input
+                  type="radio"
+                  name="sidebar-list-mode"
+                  value="projects"
+                  checked={sidebarListMode === "projects"}
+                  onChange={() => setSidebarListMode("projects")}
+                  className="sr-only"
+                />
+                <span className="settings-send-mode-label">{t("settings.sessionOrderProjects")}</span>
+              </label>
+              <label className="settings-send-mode-option">
+                <input
+                  type="radio"
+                  name="sidebar-list-mode"
+                  value="recent"
+                  checked={sidebarListMode === "recent"}
+                  onChange={() => setSidebarListMode("recent")}
+                  className="sr-only"
+                />
+                <span className="settings-send-mode-label">{t("settings.sessionOrderRecent")}</span>
+              </label>
+            </div>
+          </div>
+        </div>
       </section>
 
       {shellSettings && (
