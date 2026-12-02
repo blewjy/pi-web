@@ -144,7 +144,7 @@ test("only Shift skips the session deletion confirmation", () => {
 test("the sidebar renders the brand header and sessions region without a files panel", () => {
   const html = render({ selectedCwd: "/work/alpha" });
   assert.match(html, /^<div class="session-sidebar">/);
-  assert.match(html, /<div class="sidebar-header"><button type="button" class="sidebar-brand" aria-label="Pi Web, versions: web [^",]+, pi [^",]+">Pi Web<\/button><span class="sidebar-header-spacer"><\/span><button type="button" class="sidebar-new-button"/);
+  assert.match(html, /<div class="sidebar-header"><button type="button" class="sidebar-brand" aria-label="Pi Web, versions: web [^",]+, pi [^",]+">Pi Web 2<\/button><span class="sidebar-header-spacer"><\/span><button type="button" class="sidebar-new-button"/);
   assert.doesNotMatch(html, /role="tablist"|role="tab"|role="tabpanel"|session-sidebar-panel-files|sidebar-files-section/);
   const sessions = openingTag(html, "session-sidebar-panel-sessions");
   assert.equal(sessions, '<div id="session-sidebar-panel-sessions" role="region" aria-label="Sessions" class="sidebar-panel sidebar-sessions-panel">');

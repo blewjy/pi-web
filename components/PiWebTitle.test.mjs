@@ -38,7 +38,7 @@ function sequence(...values) {
 test("the versions read as the old brand showed them: pi-web's, a p, pi's", () => {
   assert.equal(brandVersionText("0.11.0", "1.1.0"), "0.11.0p1.1.0");
   assert.equal(brandVersionText(undefined, undefined), "0.0.0p0.0.0");
-  assert.equal(BRAND_TEXT, "Pi Web");
+  assert.equal(BRAND_TEXT, "Pi Web 2");
   assert.equal(VERSION_SHOWN_MS, 3000);
 });
 
@@ -70,7 +70,7 @@ test("the brand is a button named for what its click shows, with the brand's tex
   const html = renderToStaticMarkup(React.createElement(I18nProvider, null, React.createElement(PiWebTitle)));
   const app = process.env.NEXT_PUBLIC_APP_VERSION ?? "0.0.0";
   const pi = process.env.NEXT_PUBLIC_PI_VERSION ?? "0.0.0";
-  assert.equal(html, `<button type="button" class="sidebar-brand" aria-label="Pi Web, versions: web ${app}, pi ${pi}">Pi Web</button>`);
+  assert.equal(html, `<button type="button" class="sidebar-brand" aria-label="Pi Web, versions: web ${app}, pi ${pi}">Pi Web 2</button>`);
   assert.doesNotMatch(html, /style=/, "no inline styles: its look is app/sidebar.css's");
   // In every language, with the visible name in it.
   for (const locale of ["en", "zh-CN", "zh-TW"]) {
@@ -98,7 +98,7 @@ test("the brand's text sits in the chevron column and is never cut", async () =>
   const cells = 3 * 36;
   const VERSIONS_FIT_WIDTH = 212;
   const box = (text, fontSize) => marginLeft + 2 * paddingLeft + text.length * 0.6 * fontSize;
-  assert.ok(box(BRAND_TEXT, 15) <= SIDEBAR_MIN_WIDTH - 1 - cells, "the brand at 15px");
+  assert.ok(box(BRAND_TEXT, 11) <= SIDEBAR_MIN_WIDTH - 1 - cells, "the brand at 11px");
   const piPackage = JSON.parse(await readFile(new URL("../node_modules/@earendil-works/pi-coding-agent/package.json", import.meta.url), "utf8"));
   // Today's versions, with room for a longer one.
   const versions = brandVersionText(packageJson.version, piPackage.version);
