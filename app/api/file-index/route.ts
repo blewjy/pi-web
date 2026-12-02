@@ -11,7 +11,16 @@ import {
 } from "@/lib/file-access";
 import { readOnlyGitEnvironment } from "@/lib/git-environment";
 import { buildEntriesFromFiles, filterFileEntries, type FileIndexEntry } from "@/lib/file-fuzzy";
-import { isHiddenOutsideGit } from "@/lib/file-tree-visibility";
+
+const HIDDEN_NAMES = new Set([
+  "node_modules", ".git", ".next", "dist", "build", "__pycache__",
+  ".turbo", ".cache", "coverage", ".pytest_cache", ".mypy_cache",
+  "target", "vendor", ".DS_Store",
+]);
+
+function isHiddenOutsideGit(name: string): boolean {
+  return HIDDEN_NAMES.has(name) || name.endsWith(".pyc");
+}
 
 const execFileAsync = promisify(execFile);
 

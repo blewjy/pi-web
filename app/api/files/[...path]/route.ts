@@ -2,59 +2,46 @@ import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import {
-  allowFileRoot,
   getAllowedFileRoots,
   isExistingFilePathAllowed,
   isFilePathAllowed,
 } from "@/lib/file-access";
-import { checkLinkedDirectoryApproval, withOutsideLinkTargets } from "@/lib/linked-directory";
 import {
-  DOCX_PREVIEW_MAX_BYTES,
   IMAGE_PREVIEW_MAX_BYTES,
-  documentPreviewKind,
   getAudioMime,
   getDocumentMime,
-  getFileExt,
   getImageMime,
   getVideoMime,
 } from "@/lib/file-types";
-import { resolveDirentIsDirectory } from "@/lib/file-dirent";
-import { getFileTreeHiddenReasons } from "@/lib/file-tree-visibility";
 import { isFilePathReferencedBySession } from "@/lib/session-file-references";
-import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
+import { isApiRequestAllowed } from "@/lib/request-security";
 import {
   inspectUploadTargets,
+  isGitName,
   parseUploadConflictStrategy,
   prepareUploadDestination,
   replaceUploadFile,
   validateUploadPaths,
 } from "@/lib/file-upload";
 import { parseFormDataWithinLimit, RequestBodyTooLargeError } from "@/lib/bounded-form-data";
-import { filePathFromApiSegments, samePath } from "@/lib/paths";
-import { hasParentDirectorySegment } from "@/lib/path-security";
+import { filePathFromApiSegments } from "@/lib/paths";
+import {
+  hasParentDirectorySegment,
+  hasWindowsStreamSegment,
+  isPathWithinRoots,
+  resolveRealRoots,
+} from "@/lib/path-security";
 import { readTextPreviewChunk } from "@/lib/text-preview";
-import { registerFileWatch } from "@/lib/file-watch-registry";
-import { FILE_WATCH_HEARTBEAT_MS } from "@/lib/file-version";
-import { pageStreamLabel, registerPageStream } from "@/lib/page-stream-registry";
 import { contentDisposition } from "@/lib/content-disposition";
 import { frameAncestorsDirective } from "@/lib/frame-ancestors";
 import { errorMessage } from "@/lib/errors";
-import { createDirectory, deleteEntry, FileManageError, moveEntry, resolveManagedDirectory } from "@/lib/file-manage";
 
-const FILE_REQUEST_TYPES = ["list", "read", "download", "meta", "preview", "watch"] as const;
-type FileRequestType = typeof FILE_REQUEST_TYPES[number];
-const FILE_REQUEST_TYPE_SET = new Set<string>(FILE_REQUEST_TYPES);
 // One limit for a request's files together; a single file may use all of it.
 const MAX_UPLOAD_TOTAL_BYTES = 100 * 1024 * 1024;
 // Multipart boundaries and headers are not file bytes, but must be bounded too.
 // A folder adds a part per file for its path, so thousands of files need room.
 const MAX_UPLOAD_REQUEST_BYTES = MAX_UPLOAD_TOTAL_BYTES + 16 * 1024 * 1024;
 
-// The source view highlights every language here but text, pdf and word with
-// the Prism grammar of that name (lib/prism-language-table.ts); a name it lacks renders
-// plain. "html" and "markdown" also turn on FileViewer's Preview, so templates
-// that are not pages take "markup". `.m` stays plain: Objective-C and MATLAB
-// both use it.
 const EXT_TO_LANGUAGE: Record<string, string> = {
   ts: "typescript", tsx: "tsx", mts: "typescript", cts: "typescript",
   js: "javascript", jsx: "jsx", mjs: "javascript", cjs: "javascript",
@@ -78,7 +65,6 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
 
 function getLanguage(filePath: string): string {
   const base = path.basename(filePath).toLowerCase();
-  // Special full-name matches
   if (base === "dockerfile" || base.startsWith("dockerfile.")) return "dockerfile";
   if (base === ".env" || base.startsWith(".env.")) return "bash";
   if (base === "makefile" || base === "gnumakefile") return "makefile";
@@ -86,79 +72,58 @@ function getLanguage(filePath: string): string {
   return EXT_TO_LANGUAGE[ext] ?? "text";
 }
 
-function parseFileRequestType(value: string): FileRequestType | null {
-  return FILE_REQUEST_TYPE_SET.has(value) ? (value as FileRequestType) : null;
+class UploadDirectoryError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
 }
 
-// Uploads and the explorer's other writes check their folder the same way.
+function refuseGitPath(target: string, roots: Iterable<string>): void {
+  let root = "";
+  for (const candidate of roots) {
+    if (candidate.length > root.length && isPathWithinRoots(target, new Set([candidate]))) root = candidate;
+  }
+  if (path.relative(root, target).split(path.sep).some(isGitName)) {
+    throw new UploadDirectoryError(403, "Cannot change .git");
+  }
+}
+
+function resolveUploadDirectory(directory: string, allowedRoots: Set<string>): string {
+  if (hasParentDirectorySegment(directory) || !isPathWithinRoots(directory, allowedRoots)) {
+    throw new UploadDirectoryError(403, "Access denied");
+  }
+  refuseGitPath(path.resolve(directory), allowedRoots);
+  if (hasWindowsStreamSegment(directory)) {
+    throw new UploadDirectoryError(403, "Access denied");
+  }
+  let stat: fs.Stats;
+  try {
+    stat = fs.statSync(directory);
+  } catch {
+    throw new UploadDirectoryError(404, "Folder not found");
+  }
+  if (!stat.isDirectory()) throw new UploadDirectoryError(400, "Not a folder");
+  const realDirectory = fs.realpathSync(directory);
+  if (!isPathWithinRoots(realDirectory, resolveRealRoots(allowedRoots))) {
+    throw new UploadDirectoryError(403, "Access denied");
+  }
+  refuseGitPath(realDirectory, resolveRealRoots(allowedRoots));
+  if (hasWindowsStreamSegment(realDirectory)) {
+    throw new UploadDirectoryError(403, "Access denied");
+  }
+  return realDirectory;
+}
+
 async function getUploadDirectory(segments: string[]): Promise<
   { directory: string } | { response: NextResponse }
 > {
   try {
-    return { directory: resolveManagedDirectory(filePathFromApiSegments(segments), await getAllowedFileRoots()) };
+    return { directory: resolveUploadDirectory(filePathFromApiSegments(segments), await getAllowedFileRoots()) };
   } catch (error) {
-    if (error instanceof FileManageError) {
+    if (error instanceof UploadDirectoryError) {
       return { response: NextResponse.json({ error: error.message }, { status: error.status }) };
     }
     throw error;
-  }
-}
-
-// A directory link whose target is outside the allowed roots is listed but not
-// browsable. Allowing it is the operator's explicit choice, the same one as
-// selecting that directory as a workspace, and lasts until the server restarts.
-async function allowLinkedDirectory(
-  request: NextRequest,
-  segments: string[],
-): Promise<NextResponse> {
-  if (!hasJsonContentType(request)) {
-    return NextResponse.json({ error: "Content-Type must be application/json" }, { status: 415 });
-  }
-  const body = await request.json().catch(() => null) as { target?: unknown } | null;
-  if (typeof body?.target !== "string" || !body.target) {
-    return NextResponse.json({ error: "target must be the link target shown in the listing" }, { status: 400 });
-  }
-  const approval = checkLinkedDirectoryApproval(
-    filePathFromApiSegments(segments),
-    body.target,
-    await getAllowedFileRoots(),
-  );
-  if (!approval.ok) {
-    return NextResponse.json({ error: approval.error }, { status: approval.status });
-  }
-  if (!approval.alreadyAllowed) allowFileRoot(approval.target);
-  return NextResponse.json({ path: approval.target });
-}
-
-const MANAGE_TYPES = new Set(["mkdir", "move", "delete"]);
-
-// mkdir: the path is the parent folder, body { name }. move: the path is the
-// entry, body { destination, name } (a rename keeps its folder). delete: the
-// path is the entry. The explorer refreshes itself afterwards.
-async function manageEntry(request: NextRequest, segments: string[], type: string): Promise<NextResponse> {
-  if (!hasJsonContentType(request)) {
-    return NextResponse.json({ error: "Content-Type must be application/json" }, { status: 415 });
-  }
-  const body = await request.json().catch(() => null) as { name?: unknown; destination?: unknown } | null;
-  const target = filePathFromApiSegments(segments);
-  const roots = await getAllowedFileRoots();
-  try {
-    if (type === "mkdir") {
-      return NextResponse.json({ path: await createDirectory(target, body?.name, roots) });
-    }
-    if (type === "move") {
-      if (typeof body?.destination !== "string" || !body.destination) {
-        return NextResponse.json({ error: "destination must be a folder path" }, { status: 400 });
-      }
-      return NextResponse.json({ path: await moveEntry(target, body.destination, body.name, roots) });
-    }
-    await deleteEntry(target, roots);
-    return NextResponse.json({ ok: true });
-  } catch (error) {
-    if (error instanceof FileManageError) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
-    }
-    return NextResponse.json({ error: errorMessage(error) }, { status: 500 });
   }
 }
 
@@ -178,15 +143,11 @@ export async function POST(
   try {
     const { path: segments } = await params;
     const type = request.nextUrl.searchParams.get("type") ?? "upload";
-    if (type === "allow-link") return allowLinkedDirectory(request, segments);
-    if (MANAGE_TYPES.has(type)) return manageEntry(request, segments, type);
 
     const uploadDirectory = await getUploadDirectory(segments);
     if ("response" in uploadDirectory) return uploadDirectory.response;
     const { directory } = uploadDirectory;
 
-    // Each file's path is relative to the upload folder: its name, or
-    // `folder/sub/name` for a file of an uploaded folder.
     if (type === "upload-check") {
       const body = await request.json().catch(() => null) as { paths?: unknown } | null;
       const uploadPaths = parseUploadPaths(body?.paths);
@@ -222,7 +183,6 @@ export async function POST(
     if (files.reduce((total, file) => total + file.size, 0) > MAX_UPLOAD_TOTAL_BYTES) {
       return NextResponse.json({ error: "Uploads must total 100MB or less" }, { status: 413 });
     }
-    // A `paths` entry beside each file; without them, each file's own name.
     const pathEntries = formData.getAll("paths");
     if (pathEntries.length > 0 && (pathEntries.length !== files.length || pathEntries.some((entry) => typeof entry !== "string"))) {
       return NextResponse.json({ error: "paths must name each file" }, { status: 400 });
@@ -269,9 +229,6 @@ export async function POST(
 
       try {
         const destination = prepareUploadDestination(directory, uploadPath);
-        // Async writes: a 100MB file written synchronously would stall every
-        // stream and request this process serves until the disk catches up.
-        // `wx` refuses whatever appeared there since, a link included.
         if (conflictSet.has(uploadPath)) {
           await replaceUploadFile(destination, bytes);
         } else {
@@ -279,9 +236,6 @@ export async function POST(
         }
         uploaded.push(uploadPath);
       } catch (error) {
-        // Something took the name since the check, or another file of this
-        // upload did on a case-insensitive disk (`A/x` and `a/x`): said
-        // without the errno text, which carries the server's absolute path.
         const exists = (error as NodeJS.ErrnoException).code === "EEXIST";
         errors.push({ name: uploadPath, error: exists ? "Already exists" : errorMessage(error) });
       }
@@ -306,7 +260,6 @@ function createFileBodyStream(filePath: string, range?: { start: number; end: nu
         if (closed) return;
         try {
           controller.enqueue(new Uint8Array(chunk));
-          // A client slower than the disk must not make the whole file pile up in memory.
           if ((controller.desiredSize ?? 1) <= 0) fileStream.pause();
         } catch {
           closed = true;
@@ -342,21 +295,14 @@ function createFileBodyStream(filePath: string, range?: { start: number; end: nu
   });
 }
 
-function streamFile(filePath: string, stat: fs.Stats, contentType: string, rangeHeader: string | null, asDownload = false): Response {
+function streamFile(filePath: string, stat: fs.Stats, contentType: string, rangeHeader: string | null): Response {
   const headers: Record<string, string> = {
     "Content-Type": contentType,
-    // no-transform: Next gzips compressible route responses (SVG among them), a 206 included,
-    // which turns a byte range into the range of a different body; file bytes go out as stored.
     "Cache-Control": "no-cache, no-transform",
     "Accept-Ranges": "bytes",
-    "Content-Disposition": contentDisposition(asDownload ? "attachment" : "inline", path.basename(filePath), "download"),
+    "Content-Disposition": contentDisposition("inline", path.basename(filePath), "download"),
     "X-Content-Type-Options": "nosniff",
   };
-  // SVG is the only preview type a browser executes as a document. A
-  // repo-controlled SVG navigated to directly (for example through a link in
-  // a transcript) would otherwise run script in the Pi Web origin, where it
-  // can call any /api route. These headers only affect document rendering;
-  // <img> preview embedding ignores them.
   if (contentType === "image/svg+xml") {
     headers["Content-Security-Policy"] =
       `default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; ${frameAncestorsDirective()}`;
@@ -413,64 +359,6 @@ function streamFile(filePath: string, stat: fs.Stats, contentType: string, range
   });
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function wrapDocxPreviewHtml(bodyHtml: string, fileName: string): string {
-  return `<!doctype html>
-<html>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<style>
-  :root { color-scheme: light; }
-  html, body { margin: 0; min-height: 100%; background: #eef1f5; color: #171717; }
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; padding: 28px; }
-  main {
-    box-sizing: border-box;
-    max-width: 840px;
-    min-height: calc(100vh - 56px);
-    margin: 0 auto;
-    padding: 56px 64px;
-    background: #fff;
-    box-shadow: 0 8px 28px rgba(15, 23, 42, 0.14);
-  }
-  .file-title {
-    margin: 0 0 28px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid #e5e7eb;
-    color: #6b7280;
-    font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    word-break: break-word;
-  }
-  h1, h2, h3, h4, h5, h6 { line-height: 1.3; margin: 1.1em 0 0.45em; color: #111827; }
-  p { margin: 0.65em 0; line-height: 1.7; }
-  table { border-collapse: collapse; max-width: 100%; margin: 1em 0; }
-  th, td { border: 1px solid #d1d5db; padding: 6px 9px; vertical-align: top; }
-  img { max-width: 100%; height: auto; }
-  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-  a { color: #2563eb; }
-  @media (max-width: 720px) {
-    body { padding: 0; background: #fff; }
-    main { min-height: 100vh; padding: 28px 22px; box-shadow: none; }
-  }
-</style>
-</head>
-<body>
-<main>
-<div class="file-title">${escapeHtml(fileName)}</div>
-${bodyHtml}
-</main>
-</body>
-</html>`;
-}
-
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ path: string[] }> }
@@ -478,18 +366,11 @@ export async function GET(
   try {
     const { path: segments } = await params;
     const filePath = filePathFromApiSegments(segments);
-    // Authorization collapses `..` lexically, but the filesystem applies it
-    // after following links, so `link/../x` names a file beside the link's
-    // target, outside the roots. URL parsing already drops real `..` segments;
-    // only an encoded slash inside a segment still carries one here. The
-    // existing-path check refuses them too, but a file referenced by the
-    // session skips that check.
     if (hasParentDirectorySegment(filePath)) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
-    const rawType = request.nextUrl.searchParams.get("type") ?? "list";
-    const type = parseFileRequestType(rawType);
-    if (!type) {
+    const type = request.nextUrl.searchParams.get("type") ?? "read";
+    if (type !== "read") {
       return NextResponse.json({ error: "Invalid file request type" }, { status: 400 });
     }
     const sessionId = request.nextUrl.searchParams.get("sessionId");
@@ -498,262 +379,59 @@ export async function GET(
     const allowedByRoot = isFilePathAllowed(filePath, allowedRoots);
     const allowedBySessionReference =
       !allowedByRoot &&
-      type !== "list" &&
       await isFilePathReferencedBySession(filePath, sessionId);
     if (!allowedByRoot && !allowedBySessionReference) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
 
-    let stat: fs.Stats | undefined;
+    let stat: fs.Stats;
     try {
       stat = fs.statSync(filePath);
     } catch {
-      if (type !== "watch") {
-        return NextResponse.json({ error: "Not found" }, { status: 404 });
-      }
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
-    const existingAuthorizationPath = stat ? filePath : path.dirname(filePath);
     if (
       !allowedBySessionReference
-      && !isExistingFilePathAllowed(existingAuthorizationPath, allowedRoots)
+      && !isExistingFilePathAllowed(filePath, allowedRoots)
     ) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
 
-    if (type === "read") {
-      if (!stat?.isFile()) {
-        return NextResponse.json({ error: "Not a file" }, { status: 400 });
-      }
-      const imageMime = getImageMime(filePath);
-      if (imageMime) {
-        if (stat.size > IMAGE_PREVIEW_MAX_BYTES) {
-          return NextResponse.json({ error: "Image too large (>10MB)" }, { status: 413 });
-        }
-        return streamFile(filePath, stat, imageMime, request.headers.get("range"));
-      }
-      const audioMime = getAudioMime(filePath);
-      if (audioMime) {
-        return streamFile(filePath, stat, audioMime, request.headers.get("range"));
-      }
-      const videoMime = getVideoMime(filePath);
-      if (videoMime) {
-        return streamFile(filePath, stat, videoMime, request.headers.get("range"));
-      }
-      const documentMime = getDocumentMime(filePath);
-      if (documentMime) {
-        return streamFile(filePath, stat, documentMime, request.headers.get("range"));
-      }
-      const rawOffset = request.nextUrl.searchParams.get("offset");
-      if (rawOffset !== null && !/^\d+$/.test(rawOffset)) {
-        return NextResponse.json({ error: "Invalid text preview offset" }, { status: 400 });
-      }
-      const offset = Number(rawOffset ?? 0);
-      if (!Number.isSafeInteger(offset) || offset > stat.size) {
-        return NextResponse.json({ error: "Invalid text preview offset" }, { status: 400 });
-      }
-      const chunk = readTextPreviewChunk(filePath, stat.size, offset);
-      const language = getLanguage(filePath);
-      return NextResponse.json({ ...chunk, language, size: stat.size, mtime: stat.mtime.toISOString() });
+    if (!stat.isFile()) {
+      return NextResponse.json({ error: "Not a file" }, { status: 400 });
     }
-
-    if (type === "download") {
-      if (!stat?.isFile()) {
-        return NextResponse.json({ error: "Not a file" }, { status: 400 });
+    const imageMime = getImageMime(filePath);
+    if (imageMime) {
+      if (stat.size > IMAGE_PREVIEW_MAX_BYTES) {
+        return NextResponse.json({ error: "Image too large (>10MB)" }, { status: 413 });
       }
-      const mime = getImageMime(filePath) || getAudioMime(filePath) || getVideoMime(filePath) || getDocumentMime(filePath) || "application/octet-stream";
-      return streamFile(filePath, stat, mime, request.headers.get("range"), true);
+      return streamFile(filePath, stat, imageMime, request.headers.get("range"));
     }
-
-    if (type === "meta") {
-      if (!stat?.isFile()) {
-        return NextResponse.json({ error: "Not a file" }, { status: 400 });
-      }
-      const imageMime = getImageMime(filePath);
-      const audioMime = getAudioMime(filePath);
-      const videoMime = getVideoMime(filePath);
-      const documentMime = getDocumentMime(filePath);
-      return NextResponse.json({
-        size: stat.size,
-        // The watch's `change` events carry the same pair (lib/file-version.ts).
-        mtime: stat.mtime.toISOString(),
-        language: getLanguage(filePath),
-        mime: imageMime || audioMime || videoMime || documentMime || "text/plain",
-        previewKind: documentPreviewKind(filePath),
-      });
+    const audioMime = getAudioMime(filePath);
+    if (audioMime) {
+      return streamFile(filePath, stat, audioMime, request.headers.get("range"));
     }
-
-    if (type === "preview") {
-      if (!stat?.isFile()) {
-        return NextResponse.json({ error: "Not a file" }, { status: 400 });
-      }
-      if (getFileExt(filePath) !== "docx") {
-        return NextResponse.json({ error: "Preview not available for this file type" }, { status: 400 });
-      }
-      if (stat.size > DOCX_PREVIEW_MAX_BYTES) {
-        return NextResponse.json({ error: "DOCX too large for preview (>10MB)" }, { status: 413 });
-      }
-
-      const mammoth = await import("mammoth");
-      const result = await mammoth.convertToHtml(
-        { path: filePath },
-        {
-          externalFileAccess: false,
-          convertImage: mammoth.images.dataUri,
-        }
-      );
-      const html = wrapDocxPreviewHtml(result.value, path.basename(filePath));
-      return new Response(html, {
-        headers: {
-          "Content-Type": "text/html; charset=utf-8",
-          "Cache-Control": "no-cache",
-          "Content-Security-Policy": `default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; ${frameAncestorsDirective()}`,
-          "Referrer-Policy": "no-referrer",
-          "X-Content-Type-Options": "nosniff",
-        },
-      });
+    const videoMime = getVideoMime(filePath);
+    if (videoMime) {
+      return streamFile(filePath, stat, videoMime, request.headers.get("range"));
     }
-
-    if (type === "watch") {
-      if (stat && !stat.isFile()) {
-        return NextResponse.json({ error: "Not a file" }, { status: 400 });
-      }
-      let watcher: fs.FSWatcher | null = null;
-      // The debug panel's count of open watches; released when the watcher fails or the client cancels.
-      let releaseWatch: (() => void) | null = null;
-      let lastMtimeMs = stat?.mtimeMs ?? 0;
-      let lastCtimeMs = stat?.ctimeMs ?? 0;
-      let lastIno = stat?.ino ?? 0;
-      let lastSize = stat?.size ?? 0;
-      let lastExists = stat !== undefined;
-      let heartbeat: ReturnType<typeof setInterval> | undefined;
-      const stream = new ReadableStream({
-        start(controller) {
-          const send = (eventName: string, data: Record<string, unknown>) => {
-            const payload = `event: ${eventName}\ndata: ${JSON.stringify(data)}\n\n`;
-            try {
-              controller.enqueue(new TextEncoder().encode(payload));
-            } catch {
-              // client disconnected
-              clearInterval(heartbeat);
-            }
-          };
-          try {
-            const watchedDirectory = path.dirname(filePath);
-            watcher = fs.watch(watchedDirectory, (_eventType, changedName) => {
-              if (
-                changedName != null
-                && !samePath(path.join(watchedDirectory, changedName.toString()), filePath)
-              ) return;
-              try {
-                const s = fs.statSync(filePath);
-                // Some platforms emit watch events for file reads/attribute
-                // access. Ignore those or the client's refresh read loops.
-                if (
-                  lastExists
-                  && s.mtimeMs === lastMtimeMs
-                  && s.ctimeMs === lastCtimeMs
-                  && s.ino === lastIno
-                  && s.size === lastSize
-                ) return;
-                lastExists = true;
-                lastMtimeMs = s.mtimeMs;
-                lastCtimeMs = s.ctimeMs;
-                lastIno = s.ino;
-                lastSize = s.size;
-                send("change", { mtime: s.mtime.toISOString(), size: s.size });
-              } catch {
-                if (!lastExists) return;
-                lastExists = false;
-                send("change", { mtime: new Date().toISOString(), size: 0 });
-              }
-            });
-            watcher.on("error", () => {
-              clearInterval(heartbeat);
-              try { watcher?.close(); } catch { /* ignore */ }
-              watcher = null;
-              releaseWatch?.();
-              try { controller.close(); } catch { /* ignore */ }
-            });
-            // Counted, and listed under the page that opened it (`?holder=`).
-            const releaseCount = registerFileWatch();
-            const releasePage = registerPageStream(pageStreamLabel("file-watch", request));
-            releaseWatch = () => {
-              releaseCount();
-              releasePage();
-            };
-            // A client gone without a cancel (a phone off the network) would keep
-            // the watcher, and its place in the debug panel's count, forever.
-            const onAbort = () => {
-              clearInterval(heartbeat);
-              try { watcher?.close(); } catch { /* ignore */ }
-              watcher = null;
-              releaseWatch?.();
-              try { controller.close(); } catch { /* ignore */ }
-            };
-            if (request.signal.aborted) {
-              onAbort();
-              return;
-            }
-            request.signal.addEventListener("abort", onAbort, { once: true });
-            // The client snapshots only after this event, so emit it after the
-            // watcher exists to avoid dropping changes between those steps.
-            send("connected", { filePath });
-            heartbeat = setInterval(() => send("ping", {}), FILE_WATCH_HEARTBEAT_MS);
-          } catch {
-            send("error", { message: "Failed to watch file" });
-            controller.close();
-          }
-        },
-        cancel() {
-          clearInterval(heartbeat);
-          try { watcher?.close(); } catch { /* ignore */ }
-          releaseWatch?.();
-        },
-      });
-      return new Response(stream, {
-        headers: {
-          "Content-Type": "text/event-stream",
-          "Cache-Control": "no-cache, no-transform",
-          Connection: "keep-alive",
-          "X-Accel-Buffering": "no",
-        },
-      });
+    const documentMime = getDocumentMime(filePath);
+    if (documentMime) {
+      return streamFile(filePath, stat, documentMime, request.headers.get("range"));
     }
-
-    // type === "list"
-    if (!stat?.isDirectory()) {
-      return NextResponse.json({ error: "Not a directory" }, { status: 400 });
+    const rawOffset = request.nextUrl.searchParams.get("offset");
+    if (rawOffset !== null && !/^\d+$/.test(rawOffset)) {
+      return NextResponse.json({ error: "Invalid text preview offset" }, { status: 400 });
     }
-
-    // `hidden=1` (the explorer's "show hidden" switch) also lists what Git
-    // ignores and what the name list hides, marked with the reason; `.git`
-    // and `.DS_Store` stay out either way.
-    const showHidden = request.nextUrl.searchParams.get("hidden") === "1";
-    // Avoid per-entry stat calls for normal files and directories. Symlinks and
-    // filesystems without directory type information use the stat fallback.
-    const dirents = fs.readdirSync(filePath, { withFileTypes: true });
-    const hiddenReason = await getFileTreeHiddenReasons(filePath, dirents.map((d) => d.name));
-    const entries = dirents
-      .flatMap((d) => {
-        const hidden = hiddenReason(d.name);
-        if (hidden === "always" || (hidden && !showHidden)) return [];
-        const isDir = resolveDirentIsDirectory(d, path.join(filePath, d.name));
-        if (isDir === null) return [];
-        const entry = { name: d.name, isDir, size: 0, modified: "" };
-        return [hidden ? { ...entry, hidden } : entry];
-      })
-      .sort((a, b) => {
-        // Dirs first, then files, both alphabetically
-        if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
-        return a.name.localeCompare(b.name);
-      });
-
-    return NextResponse.json({
-      entries: withOutsideLinkTargets(filePath, entries, dirents, allowedRoots),
-      path: filePath,
-    });
+    const offset = Number(rawOffset ?? 0);
+    if (!Number.isSafeInteger(offset) || offset > stat.size) {
+      return NextResponse.json({ error: "Invalid text preview offset" }, { status: 400 });
+    }
+    const chunk = readTextPreviewChunk(filePath, stat.size, offset);
+    const language = getLanguage(filePath);
+    return NextResponse.json({ ...chunk, language, size: stat.size, mtime: stat.mtime.toISOString() });
   } catch (error) {
-    return NextResponse.json({ error: String(error) }, { status: 500 });
+    return NextResponse.json({ error: errorMessage(error) }, { status: 500 });
   }
 }

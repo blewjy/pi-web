@@ -8,9 +8,9 @@ const source = await readFile(new URL("./AppShell.tsx", import.meta.url), "utf8"
 
 function handleSessionDeletedBody() {
   const start = source.indexOf("  const handleSessionDeleted = useCallback");
-  const end = source.indexOf("  const handleOpenFile = useCallback", start);
+  const end = source.indexOf("  const handleSelectSideChat = useCallback", start);
   assert.notEqual(start, -1, "handleSessionDeleted callback not found");
-  assert.notEqual(end, -1, "handleOpenFile callback not found after handleSessionDeleted");
+  assert.notEqual(end, -1, "handleSelectSideChat callback not found after handleSessionDeleted");
   return source.slice(start, end);
 }
 
@@ -56,21 +56,19 @@ function runHandleSessionDeleted(capturedSelectedSession, active) {
   return state;
 }
 
-test("an extension's session end leaves the session and closes only its panel", () => {
+test("an extension's session end leaves the session", () => {
   assert.match(source, /onSessionEnded=\{handleSessionEnded\}/);
   const start = source.indexOf("  const handleSessionEnded = useCallback");
   const end = source.indexOf("  // The Agents switcher's Delete", start);
-  const state = { deleted: [], closed: [] };
+  const state = { deleted: [] };
   const context = vm.createContext({
     useCallback: (callback) => callback,
     handleSessionDeleted: (id) => state.deleted.push(id),
-    handleCloseFileTab: (id) => state.closed.push(id),
   });
   vm.runInContext(stripTypeScriptTypes(`${source.slice(start, end)}
     handleSessionEnded("side-session");
   `), context);
   assert.deepEqual(state.deleted, ["side-session"]);
-  assert.deepEqual(state.closed, ["agent:side-session"]);
 });
 
 test("a delete completing after the user navigated away keeps the new chat", () => {

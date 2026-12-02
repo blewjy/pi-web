@@ -3,13 +3,11 @@
 import { useState, useCallback, useRef } from "react";
 import type { DroppedItem } from "@/lib/file-upload-client";
 import { readSessionDrag, SESSION_DRAG_MIME } from "@/lib/session-drag";
-import { FILE_ENTRY_DRAG_MIME, readFileEntryMention } from "@/lib/file-manage-client";
 import type { SessionReferenceTarget } from "@/lib/session-reference-target";
 
-/** What a drag carries: a dragged sidebar row, an explorer row, or files and folders. */
-function draggedKind(e: React.DragEvent): "session" | "entry" | "files" | null {
+/** What a drag carries: a dragged sidebar row, or files and folders. */
+function draggedKind(e: React.DragEvent): "session" | "files" | null {
   if (e.dataTransfer.types.includes(SESSION_DRAG_MIME)) return "session";
-  if (e.dataTransfer.types.includes(FILE_ENTRY_DRAG_MIME)) return "entry";
   return Array.from(e.dataTransfer.items).some((item) => item.kind === "file") ? "files" : null;
 }
 
@@ -64,11 +62,9 @@ export function useDragDrop(onDrop: (items: DroppedItem[], session?: SessionRefe
     e.preventDefault();
     counterRef.current = 0;
     setIsDragOver(false);
-    // A dragged session row quotes that session, an explorer row mentions its
-    // file; anything else is files.
+    // A dragged session row quotes that session; anything else is files.
     const session = readSessionDrag(e.dataTransfer);
-    const mention = session ? null : readFileEntryMention(e.dataTransfer);
-    onDrop(session || mention ? [] : droppedItems(e.dataTransfer), session ?? undefined, mention ?? undefined);
+    onDrop(session ? [] : droppedItems(e.dataTransfer), session ?? undefined);
   }, [onDrop]);
 
   return { isDragOver, handleDragEnter, handleDragOver, handleDragLeave, handleDrop };

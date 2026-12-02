@@ -16,10 +16,8 @@ interface Props {
   selectedSessionId: string;
   runningSessionIds: ReadonlySet<string>;
   onSelectSession: (session: SessionInfo) => void;
-  /** Subagents with a viewer tab in the open right panel. */
-  openSubagentTabIds: ReadonlySet<string>;
-  /** Opens a subagent's read-only viewer tab in the right panel (the `Agent` card's button), or closes it when open. */
-  onToggleSubagentTab: (sessionId: string, label: string, side?: boolean) => void;
+  openSubagentTabIds?: ReadonlySet<string>;
+  onToggleSubagentTab?: (sessionId: string, label: string, side?: boolean) => void;
   /** Forks the main agent into a side chat and opens its tab; answers the refusal to show, or null. */
   onNewSideChat: () => Promise<string | null>;
   /** Deletes one side chat and its tab; answers the failure to show, or null. */
@@ -581,15 +579,15 @@ export function AgentSessionPanel({ rootSession, subagents, selectedSessionId, r
               running={runningSessionIds.has(session.id)}
               usage={usage[session.id]}
               onSelect={() => onSelectSession(session)}
-              tabShown={openSubagentTabIds.has(session.id)}
-              onToggleTab={() => {
+              tabShown={openSubagentTabIds?.has(session.id) ?? false}
+              onToggleTab={onToggleSubagentTab ? () => {
                 const relation = session.relation?.kind === "subagent" ? session.relation : null;
                 if (session.relation?.kind === "side") {
                   onToggleSubagentTab(session.id, t("sideChat.title"), true);
                   return;
                 }
                 onToggleSubagentTab(session.id, session.name || relation?.description || relation?.profile || sessionTitle(session));
-              }}
+              } : undefined}
               onDelete={session.relation?.kind === "side" ? () => setConfirmDeleteSideChatId(session.id) : undefined}
               confirming={confirmDeleteSideChatId === session.id}
               onDeleteConfirm={() => { void handleDeleteSideChat(session.id); }}

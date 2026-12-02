@@ -10,7 +10,6 @@ import type {
   DebugSnapshotResponse,
   DebugSubagentRun,
 } from "./debug-types";
-import { countFileWatches } from "./file-watch-registry";
 import { listPageStreams } from "./page-stream-registry";
 import {
   getRpcSessionDebugSnapshots,
@@ -21,7 +20,6 @@ import {
 } from "./rpc-manager";
 import { listRegisteredSessionLivenessProviders, listSessionLivenessProviders } from "./session-liveness";
 import { hasUnsettledSubagentRun, subagentDebugSnapshot } from "./subagent-runtime";
-import { getTerminalStats } from "./terminal-manager";
 
 // Each source on its own: one that throws reads as empty, so the panel always gets a well-formed
 // answer. Not logged: the panel polls every two seconds.
@@ -142,8 +140,8 @@ export function buildDebugSnapshot(sessionId: string | null, now = Date.now()): 
     countFor(stream.holder, stream.address, stream.client, stream.kind === "terminal" ? "terminal" : "fileWatch");
   }
   const agentTotal = read(() => countAgentEventStreams(), streams.length);
-  const fileWatches = read(() => countFileWatches(), 0);
-  const terminals = read(() => getTerminalStats(now), NO_TERMINALS);
+  const fileWatches = 0;
+  const terminals = NO_TERMINALS;
 
   const server: DebugServerGlobal = {
     startedAt: Math.round(now - process.uptime() * 1000),
