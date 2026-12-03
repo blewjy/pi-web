@@ -969,11 +969,15 @@ export function ChatWindow({ session, searchTarget, onSearchTargetHandled, initi
           // The message list is the one place long output has to be dragged through,
           // so it shows its scrollbar instead of hiding it behind the minimap (#788).
           // A stable gutter keeps the centred column from shifting when a short
-          // session grows past one screen.
-          className="scrollbar-subtle min-w-0 flex-1 overflow-x-hidden overflow-y-auto pt-4 [scrollbar-gutter:stable]"
+          // session grows past one screen. A column with the wrapper's `mt-auto`:
+          // a chat shorter than the screen sits on the composer instead of at the
+          // top, and the margin is 0 once the messages are taller than the screen,
+          // so it scrolls as before. `shrink-0` keeps a tall list from being
+          // squeezed into the container instead of scrolling in it.
+          className="scrollbar-subtle flex min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto pt-4 [scrollbar-gutter:stable]"
           style={{ visibility: pendingScrollRestore ? "hidden" : undefined }}
         >
-          <div style={{ minWidth: 0, padding: `0 ${CHAT_COLUMN_PADDING}px` }}>
+          <div className="mt-auto shrink-0" style={{ minWidth: 0, padding: `0 ${CHAT_COLUMN_PADDING}px` }}>
             <div ref={messageContentRef} style={{ width: "100%", minWidth: 0, maxWidth: "var(--chat-content-max-width, 820px)", margin: "0 auto" }}>
             {(() => {
               let lastUserIdx = -1;
