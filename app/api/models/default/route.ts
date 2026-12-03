@@ -9,8 +9,7 @@ import {
 } from "@/lib/default-preferences";
 import { getAllowedFileRoots, isExistingPathWithinRoots } from "@/lib/path-authorization";
 import { resolveVisibleModels } from "@/lib/model-scope";
-import { withDeferredProviderModels } from "@/lib/deferred-provider-models";
-import { invalidateModelsCache } from "@/lib/models-cache";
+import { invalidateModelsCache, withDeferredProviderModels } from "@/lib/model-registry";
 import { projectTrustReloadOptions } from "@/lib/project-trust";
 import { llamaCppExtension } from "@/lib/pi-sdk-internals";
 import { isThinkingLevel } from "@/lib/thinking-levels";

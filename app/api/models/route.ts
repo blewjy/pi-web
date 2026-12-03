@@ -5,15 +5,17 @@ import { createAgentSessionServices, getAgentDir, type SettingsManager } from "@
 import { getSupportedThinkingLevels } from "@earendil-works/pi-ai";
 import {
   loadModelsWithCache,
+  providerDisplayNames,
+  rememberProviderModels,
+  withDeferredProviderModels,
   withModelRuntimeError,
   withSafeModelLoadFailure,
   type ModelsData,
-} from "@/lib/models-cache";
+} from "@/lib/model-registry";
 import { orderSelectorModels, resolveVisibleModels, selectInitialModelScope } from "@/lib/model-scope";
 import { getAllowedFileRoots, isExistingPathWithinRoots } from "@/lib/path-authorization";
 import { projectTrustReloadOptions } from "@/lib/project-trust";
 import { llamaCppExtension } from "@/lib/pi-sdk-internals";
-import { providerDisplayNames, rememberProviderModels, withDeferredProviderModels } from "@/lib/deferred-provider-models";
 import { inferRemovedWorktree } from "@/lib/worktree";
 import { cwdMissingBody } from "@/lib/missing-cwd";
 

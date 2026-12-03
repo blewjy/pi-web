@@ -14,7 +14,7 @@ import { collapsesProcessDetails, countToolCallBlocks, getDisplayableAssistantBl
 import { getFinalAnswerViews, type FinalAnswerViews } from "@/lib/turn-views";
 import { formatTurnDuration, getTurnDurationMs } from "@/lib/turn-duration";
 import { collectDroppedItems, dropMentionText, MAX_UPLOAD_TOTAL_BYTES, splitDroppedItems, summarizeNames, uploadFiles, uploadTotalBytes, type DroppedItem } from "@/lib/file-upload-client";
-import { formatImageBytes } from "@/lib/model-image-limits";
+import { formatImageBytes } from "@/lib/models-config-schema";
 import type { SessionReferenceTarget } from "@/lib/session-reference";
 import { MessageView } from "./MessageView";
 import { MarkdownBody } from "./MarkdownBody";
@@ -28,7 +28,7 @@ import { useI18n } from "@/hooks/useI18n";
 import { phaseLabel } from "@/lib/chat-phase-label";
 import { useAgentSession, type AgentEndInfo, type NewSessionChoices, type NoticeItem } from "@/hooks/useAgentSession";
 import { selectHasStreamingContent, selectIsStreaming, selectStreamingMessage, useStreamingSelector } from "@/hooks/useStreamingSelector";
-import type { StreamingStore } from "@/lib/streaming-message";
+import type { StreamingStore } from "@/lib/session-transcript";
 import { streamRateKey } from "@/lib/stream-token-rate";
 import { useDragDrop } from "@/hooks/useDragDrop";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -42,7 +42,7 @@ import type { SettingsSection } from "@/lib/settings-navigation";
 import { getTranscriptNotices, summarizeCacheMisses, type CacheMissSummary } from "@/lib/transcript-notices";
 import { cacheMissSummaryText, TRANSCRIPT_NOTICE_WARNING_COLOR, TranscriptNoticeLines } from "@/components/TranscriptNotices";
 import { findChatScrollAnchor, type ChatScrollPosition } from "@/lib/chat-scroll-position";
-import { claimDoneChime, DONE_CHIME_SAME_EVENT_MS } from "@/lib/done-chime";
+import { claimDoneChime, DONE_CHIME_SAME_EVENT_MS } from "@/lib/session-attention";
 import {
   captureScrollDistance,
   getNextVisibleCount,

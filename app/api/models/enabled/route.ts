@@ -23,10 +23,8 @@ import {
   type EnabledModelsView,
 } from "@/lib/enabled-models-runtime";
 import type { EnabledModelsInput } from "@/lib/enabled-models";
-import { getModelRuntimeWithExtensions } from "@/lib/model-runtime";
-import { withDeferredProviderModels } from "@/lib/deferred-provider-models";
+import { getModelRuntimeWithExtensions, invalidateModelsCache, withDeferredProviderModels } from "@/lib/model-registry";
 import { getAllowedFileRoots, isExistingPathWithinRoots } from "@/lib/path-authorization";
-import { invalidateModelsCache } from "@/lib/models-cache";
 
 export const dynamic = "force-dynamic";
 

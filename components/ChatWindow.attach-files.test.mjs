@@ -7,7 +7,7 @@ import ts from "typescript";
 
 const jiti = createJiti(import.meta.url);
 const uploadClient = await jiti.import("../lib/file-upload-client.ts");
-const { formatImageBytes } = await jiti.import("../lib/model-image-limits.ts");
+const { formatImageBytes } = await jiti.import("../lib/models-config-schema.ts");
 const { errorMessage } = await jiti.import("../lib/errors.ts");
 
 const sourceText = readFileSync(new URL("./ChatWindow.tsx", import.meta.url), "utf8");

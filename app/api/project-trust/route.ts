@@ -7,7 +7,7 @@ import type {
 } from "@/lib/api-types";
 import { readProjectMcpServers } from "@/lib/mcp-config-read";
 import { isMcpEntryRefusal, mcpEntryRefusalResponse, mcpRefusalResponse, validateMcpProject } from "@/lib/mcp-entry-request";
-import { invalidateModelsCache } from "@/lib/models-cache";
+import { invalidateModelsCache } from "@/lib/model-registry";
 import { getProjectTrustStatus, trustProject } from "@/lib/project-trust";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { destroyRpcSessionsForCwd, hasBusyRpcSessionForCwd } from "@/lib/rpc-manager";

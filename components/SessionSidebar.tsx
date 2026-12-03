@@ -79,21 +79,23 @@ import {
   type ProjectMovePosition,
   type SessionUiStateRequest,
 } from "@/lib/session-ui-state-shared";
-import { countFaviconUnread, syncFaviconBadge } from "@/lib/favicon-badge";
 import { focusIfLost, type FocusDocument } from "@/lib/stacked-dialog";
 import { noteRunningPoll } from "@/lib/page-debug";
 import {
+  countFaviconUnread,
   createServerClock,
+  isPageAttended,
   manualMarkTime,
   needsRead,
   parseUnreadMarks,
   sameMarksOr,
   serializeUnreadMarks,
+  subscribePageAttention,
+  syncFaviconBadge,
   unreadIdsOf,
   UNREAD_SESSIONS_STORAGE_KEY,
   withoutReadMarks,
-} from "@/lib/unread-markers";
-import { isPageAttended, subscribePageAttention } from "@/lib/user-attention";
+} from "@/lib/session-attention";
 import { useI18n } from "@/hooks/useI18n";
 import { useIsMobile, useTouchRows } from "@/hooks/useIsMobile";
 import { useSidebarListMode } from "@/hooks/useSidebarListMode";

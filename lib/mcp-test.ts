@@ -13,7 +13,7 @@ import {
 import { guardedCredentialStore, mcpOAuthUrl, mcpSignInKey, mcpSignOutCount, mcpSignOutGuard, type McpSignInWriteGuard } from "./mcp-sign-out";
 import { recordMcpStatus } from "./mcp-status";
 import { createPiWebMcpTransportFactory, resolvedConfigValues } from "./mcp-transport";
-import { getModelRuntimeWithExtensions } from "./model-runtime";
+import { getModelRuntimeWithExtensions } from "./model-registry";
 import type {
   McpClient,
   McpOAuthCredentialStore,

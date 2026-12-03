@@ -27,10 +27,11 @@ import { sessionViewStore } from "@/lib/session-view-store";
 import { copyText } from "@/lib/clipboard";
 import { getFileName } from "@/lib/file-paths";
 import {
+  claimDoneChime,
   claimExtensionAttentionNotification,
   shouldShowBrowserNotification,
   showBrowserNotification,
-} from "@/lib/browser-notifications";
+} from "@/lib/session-attention";
 import { setupPushSubscription } from "@/lib/push-client";
 import { startPageVisibilityTracking } from "@/lib/page-debug";
 import type { DebugClientSession } from "@/lib/debug-types";
@@ -73,7 +74,6 @@ import { getAgentStripMembers, getAgentsBadge, getSessionFamily, isHiddenRelatio
 import { getLastSettingsSection, type SettingsSection } from "@/lib/settings-navigation";
 import { focusIfLost } from "@/lib/stacked-dialog";
 import { loadAgentStripLocked, saveAgentStripLocked } from "@/lib/agent-strip-lock";
-import { claimDoneChime } from "@/lib/done-chime";
 import { readJsonOrThrow } from "@/lib/fetch-json";
 import { errorMessage } from "@/lib/errors";
 import { missingCwdFromBody } from "@/lib/missing-cwd";

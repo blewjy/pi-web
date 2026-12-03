@@ -5,9 +5,21 @@ import { useState, useEffect, useCallback, useId, useRef, type ButtonHTMLAttribu
 import { useI18n } from "@/hooks/useI18n";
 import type { ModelCatalogPreset, ModelCatalogRecommendation } from "@/lib/model-catalog";
 import type { DiscoveredModel } from "@/lib/model-discovery";
-import { ContextWindowError, normalizeContextWindowOverrides, withContextWindowOverride } from "@/lib/model-context";
-import { checkProviderEntries, ProviderEntryError, type ProviderEntryProblem } from "@/lib/model-provider-check";
-import { checkImageMaxBytes, DEFAULT_IMAGE_MAX_BYTES, formatImageBytes, ImageMaxBytesError, imageMaxBytes, parseImageMaxBytes, withImageMaxBytes } from "@/lib/model-image-limits";
+import {
+  checkImageMaxBytes,
+  checkProviderEntries,
+  ContextWindowError,
+  DEFAULT_IMAGE_MAX_BYTES,
+  formatImageBytes,
+  ImageMaxBytesError,
+  imageMaxBytes,
+  normalizeContextWindowOverrides,
+  parseImageMaxBytes,
+  ProviderEntryError,
+  withContextWindowOverride,
+  withImageMaxBytes,
+  type ProviderEntryProblem,
+} from "@/lib/models-config-schema";
 import type { ModelContextSettings } from "./ModelContextWindow";
 import {
   getLastSettingsSelection,

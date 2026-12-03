@@ -11,8 +11,7 @@ import { createJiti } from "jiti";
 // the message the transcript shows for it to that id, apart from `entryIds`.
 
 const jiti = createJiti(import.meta.url, { interopDefault: true, alias: { "@": new URL("..", import.meta.url).pathname } });
-const { withLiveUserEntryId } = await jiti.import("../lib/message-keys.ts");
-const { userMessageKey } = await jiti.import("../lib/prompt-recovery.ts");
+const { userMessageKey, withLiveUserEntryId } = await jiti.import("../lib/session-transcript.ts");
 
 const source = ts.createSourceFile("useAgentSession.ts", await readFile(new URL("./useAgentSession.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest, true);
 const nodes = [];

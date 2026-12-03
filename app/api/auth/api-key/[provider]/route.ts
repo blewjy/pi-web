@@ -1,9 +1,7 @@
 import { LLAMA_CPP_PROVIDER_ID } from "@/lib/provider-listing";
 import { NextResponse } from "next/server";
-import { invalidateModelsCache } from "@/lib/models-cache";
+import { getModelRuntimeWithExtensions, invalidateModelsCache, refreshModelCatalogs } from "@/lib/model-registry";
 import { removeStoredCredentialIfType, storeProviderCredential } from "@/lib/provider-credential-store";
-import { getModelRuntimeWithExtensions } from "@/lib/model-runtime";
-import { refreshModelCatalogs } from "@/lib/model-catalog-refresh";
 
 export const dynamic = "force-dynamic";
 

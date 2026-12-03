@@ -13,7 +13,7 @@ import type {
   ToolResultMessage,
   UserMessage,
 } from "@/lib/types";
-import { isBlockingExtensionUiRequest } from "@/lib/browser-notifications";
+import { isBlockingExtensionUiRequest } from "@/lib/session-attention";
 import { normalizeToolCalls } from "@/lib/normalize";
 import { AgentCommandError, agentStatusUrl, EXTENSION_REPORTED_CODE, isPromptRejectedError, sendAgentCommand } from "@/lib/agent-client";
 import { createSideChat, SIDE_REFUSAL_MESSAGES } from "@/lib/side-chat-client";
@@ -26,9 +26,24 @@ import { CONFIGURED_TOOL_PRESET, getPresetFromToolNames, getToolNamesForPreset, 
 import type { SessionStatsInfo } from "@/lib/pi-types";
 import { mergeSessionStats, type SessionFileStats } from "@/lib/session-stats";
 import { formatSessionSummary } from "@/lib/session-stats-format";
-import { userMessageKey } from "@/lib/prompt-recovery";
-import { carryMessageKeys, messageRenderKeys, withLiveUserEntryId, type DeliveredUserMessage } from "@/lib/message-keys";
-import { createIdleMessageReads, entriesAfter } from "@/lib/idle-message-read";
+import {
+  applyToolClockEvent,
+  carryMessageKeys,
+  createIdleMessageReads,
+  createStreamingStore,
+  endedToolClocks,
+  entriesAfter,
+  getToolExecutionProgress,
+  messageRenderKeys,
+  NO_TOOL_CLOCKS,
+  updateExtensionWidgets,
+  userMessageKey,
+  withLiveUserEntryId,
+  withoutToolClock,
+  type ClientAssistantMessageEvent,
+  type DeliveredUserMessage,
+  type ToolClocks,
+} from "@/lib/session-transcript";
 import { isHiddenCustomMessage } from "@/lib/message-display";
 import {
   AgentEventConnection,
@@ -43,15 +58,12 @@ import { pageId, peekPageId, trackEventSource } from "@/lib/page-debug";
 import type { TranslationParams } from "@/lib/i18n/types";
 import { AGENT_EVENT_HEARTBEAT_MS, isNestedToolExecutionEvent, isSystemMessageEvent, toolResultFromExecutionEnd } from "@/lib/agent-event-wire";
 import { runStatePhase } from "@/lib/chat-phase-label";
-import { getToolExecutionProgress } from "@/lib/tool-execution-progress";
 import { CODEMODE_TOOL_NAME, getCodemodeProgress } from "@/lib/codemode-view";
-import { updateExtensionWidgets } from "@/lib/extension-widgets";
 import { createShownNotices, extensionErrorMessage } from "@/lib/startup-issues";
 import { bareMcpOpensSettings } from "@/lib/mcp-command";
 import { copyText } from "@/lib/clipboard";
 import type { SettingsSection } from "@/lib/settings-navigation";
 import { withTranscriptNotices, type TranscriptNotice } from "@/lib/transcript-notices";
-import { applyToolClockEvent, endedToolClocks, NO_TOOL_CLOCKS, withoutToolClock, type ToolClocks } from "@/lib/tool-clock";
 import {
   enqueueExtensionUiRequest,
   removeExtensionUiRequest,
@@ -64,10 +76,6 @@ import {
   getLiveFollowAttached,
   shouldShowScrollToLatest,
 } from "@/lib/chat-lazy-load";
-import {
-  createStreamingStore,
-  type ClientAssistantMessageEvent,
-} from "@/lib/streaming-message";
 
 export interface SessionData {
   sessionId: string;

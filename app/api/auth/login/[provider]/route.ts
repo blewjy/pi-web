@@ -1,7 +1,6 @@
 import type { AuthEvent, AuthPrompt } from "@earendil-works/pi-ai";
 import { randomUUID } from "node:crypto";
-import { invalidateModelsCache } from "@/lib/models-cache";
-import { createLoginOptions, createModelRuntimeWithExtensions } from "@/lib/model-runtime";
+import { createLoginOptions, createModelRuntimeWithExtensions, invalidateModelsCache } from "@/lib/model-registry";
 import { errorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";

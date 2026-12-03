@@ -241,7 +241,7 @@ test("the running poll keeps the same Set while the running ids stay the same", 
 });
 
 test("a read or a mark in another tab reaches this one: the storage handler adopts that tab's write", async () => {
-  const { parseUnreadMarks, sameMarksOr } = await jiti.import("@/lib/unread-markers.ts");
+  const { parseUnreadMarks, sameMarksOr } = await jiti.import("@/lib/session-attention.ts");
   const handler = between("const onStorage = (event: StorageEvent) => {", '\n    window.addEventListener("storage", onStorage);');
   const code = ts.transpileModule(handler, {
     compilerOptions: { target: ts.ScriptTarget.ES2020 },

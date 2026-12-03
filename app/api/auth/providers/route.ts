@@ -1,6 +1,5 @@
 import { buildApiKeyProviderList, buildOAuthProviderList } from "@/lib/provider-listing";
-import { collectProviderListingInputs } from "@/lib/provider-listing-runtime";
-import { getModelRuntimeWithExtensions } from "@/lib/model-runtime";
+import { collectProviderListingInputs, getModelRuntimeWithExtensions } from "@/lib/model-registry";
 
 export const dynamic = "force-dynamic";
 

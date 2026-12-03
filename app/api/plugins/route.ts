@@ -13,7 +13,7 @@ import { cwdAccessRefusal, getAllowedFileRoots, isExistingPathWithinRoots } from
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { getProjectTrustStatus } from "@/lib/project-trust";
 import { isPluginSourceCheckable, toPluginScope } from "@/lib/plugin-updates";
-import { invalidateModelRuntimeWithExtensions } from "@/lib/model-runtime";
+import { invalidateModelRegistry as invalidateModelRuntimeWithExtensions } from "@/lib/model-registry";
 import type {
   PluginDiagnostic,
   PluginPackageInfo,

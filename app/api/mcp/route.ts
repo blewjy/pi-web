@@ -46,7 +46,7 @@ import { forgetMcpEntryStatuses } from "@/lib/mcp-status";
 import { findWebPasswordField } from "@/lib/mcp-transport";
 import { holdRemovedEntry, returnRemovedEntry, takeRemovedEntry } from "@/lib/mcp-undo";
 import type { PiSdkInternals } from "@/lib/pi-sdk-internals";
-import { invalidateModelsCache } from "@/lib/models-cache";
+import { invalidateModelsCache } from "@/lib/model-registry";
 import { freshFolderTrustBreadth, getProjectTrustStatus, trustFreshFolderAndWrite } from "@/lib/project-trust";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { errorMessage } from "@/lib/errors";
