@@ -202,16 +202,19 @@ export function saveListMode(mode: SidebarListMode, storage: StorageLike | null 
   }
 }
 
-/** The recent list's folded date sections; open unless saved here. Unknown names are dropped. */
+export const DEFAULT_RECENT_COLLAPSED: readonly RecentSection[] = ["week", "earlier"];
+
+/** The recent list's folded date sections; Previous 7 days and Earlier are folded by default until saved. Unknown names are dropped. */
 export function loadRecentCollapsed(storage: StorageLike | null = getBrowserStorage()): RecentSection[] {
-  if (!storage) return [];
+  if (!storage) return [...DEFAULT_RECENT_COLLAPSED];
   try {
     const raw = storage.getItem(RECENT_COLLAPSED_STORAGE_KEY);
-    const value: unknown = raw === null ? [] : JSON.parse(raw);
-    if (!Array.isArray(value)) return [];
+    if (raw === null) return [...DEFAULT_RECENT_COLLAPSED];
+    const value: unknown = JSON.parse(raw);
+    if (!Array.isArray(value)) return [...DEFAULT_RECENT_COLLAPSED];
     return RECENT_SECTIONS.filter((section) => value.includes(section));
   } catch {
-    return [];
+    return [...DEFAULT_RECENT_COLLAPSED];
   }
 }
 

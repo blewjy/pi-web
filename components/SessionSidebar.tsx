@@ -36,6 +36,7 @@ import {
   type SidebarRow,
 } from "@/lib/session-tree";
 import {
+  DEFAULT_RECENT_COLLAPSED,
   forgetRetiredSidebarKeys,
   loadArchiveCollapsed,
   loadGroupExpansion,
@@ -557,7 +558,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
   const [pinnedCollapsed, setPinnedCollapsed] = useState(false);
   // The list by project (groups) or by date across projects (Settings › General › Left sidebar).
   const listMode = useSidebarListMode();
-  const [recentCollapsed, setRecentCollapsed] = useState<readonly RecentSection[]>([]);
+  const [recentCollapsed, setRecentCollapsed] = useState<readonly RecentSection[]>(DEFAULT_RECENT_COLLAPSED);
   // True once the mount effect below has put the browser's folds back: set
   // in the same batch, so a render that has it has them too.
   const [sidebarPrefsRestored, setSidebarPrefsRestored] = useState(false);
@@ -699,8 +700,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     const groups = loadGroupExpansion();
     if (Object.keys(groups).length > 0) setGroupExpansion(groups);
     if (loadPinnedCollapsed()) setPinnedCollapsed(true);
-    const recentFolds = loadRecentCollapsed();
-    if (recentFolds.length > 0) setRecentCollapsed(recentFolds);
+    setRecentCollapsed(loadRecentCollapsed());
     const archiveFolds = loadArchiveCollapsed();
     if (archiveFolds.length > 0) setArchiveCollapsed(archiveFolds);
     setSidebarPrefsRestored(true);
