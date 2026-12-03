@@ -1,6 +1,63 @@
-import fs from "fs";
-import path from "path";
-import { isWindowsAbsolutePath } from "./paths";
+import fs from "node:fs";
+import path from "node:path";
+import { isWindowsAbsolutePath, toSlashPath } from "./paths";
+
+export { isWindowsAbsolutePath } from "./paths";
+
+// Allowed roots cache and additional roots registered outside persisted sessions
+// (validated cwds, newly created worktrees, forked sessions). Stored on
+// globalThis so Next.js hot-reload keeps them in sync across route bundles.
+declare global {
+  var __piAllowedRootsCache: { roots: Set<string>; expiresAt: number } | undefined;
+  var __piAdditionalAllowedRoots: Set<string> | undefined;
+}
+
+const ALLOWED_ROOTS_TTL_MS = 5_000;
+
+/**
+ * Allowed roots are internal bookkeeping keys that are never displayed, so they
+ * are stored slash-normalized for consistent Set membership. Correctness does
+ * not depend on it — isPathWithinRoots() re-normalizes whatever it is given.
+ */
+export function normalizeSlashes(filePath: string): string {
+  return toSlashPath(filePath);
+}
+
+function getAdditionalAllowedRoots(): Set<string> {
+  if (!globalThis.__piAdditionalAllowedRoots) {
+    globalThis.__piAdditionalAllowedRoots = new Set();
+  }
+  return globalThis.__piAdditionalAllowedRoots;
+}
+
+export function allowFileRoot(root: string): void {
+  if (!root) return;
+  const normalizedRoot = normalizeSlashes(root);
+  getAdditionalAllowedRoots().add(normalizedRoot);
+  globalThis.__piAllowedRootsCache?.roots.add(normalizedRoot);
+}
+
+export async function getAllowedFileRoots(): Promise<Set<string>> {
+  const now = Date.now();
+  const cached = globalThis.__piAllowedRootsCache;
+  if (cached && cached.expiresAt > now) return cached.roots;
+
+  // Dynamic import avoids a static cycle: session-reader -> worktree -> path-authorization.
+  const { listAllSessions } = await import("./session-reader");
+  const sessions = await listAllSessions();
+  const roots = new Set<string>();
+  for (const s of sessions) {
+    if (s.cwd) roots.add(normalizeSlashes(s.cwd));
+    // The project root (main repo shared by all worktrees) is browsable too —
+    // the project dropdown lists it even when only worktrees have sessions.
+    if (s.projectRoot) roots.add(normalizeSlashes(s.projectRoot));
+  }
+
+  for (const root of getAdditionalAllowedRoots()) roots.add(root);
+
+  globalThis.__piAllowedRootsCache = { roots, expiresAt: now + ALLOWED_ROOTS_TTL_MS };
+  return roots;
+}
 
 /**
  * Lexical containment check. Accepts either canonical form on both sides: it
@@ -74,8 +131,12 @@ export function hasWindowsStreamSegment(target: string): boolean {
   return afterDrive.includes(":");
 }
 
+/**
+ * Authorize an existing path against `roots`: rejects `..` traversal, Windows
+ * NTFS alternate data streams, and symlinks that escape the allowed roots.
+ */
 export function isExistingPathWithinRoots(target: string, roots: Set<string>): boolean {
-  if (hasParentDirectorySegment(target)) return false;
+  if (hasParentDirectorySegment(target) || hasWindowsStreamSegment(target)) return false;
   let realTarget: string;
   try {
     realTarget = fs.realpathSync(target);
@@ -95,4 +156,19 @@ export function isExistingPathWithinRoots(target: string, roots: Set<string>): b
     else if (matchesRealRoot(root)) return true;
   }
   return remainingRoots.some(matchesRealRoot);
+}
+
+/** Authorize an existing path against Pi Web's allowed file roots. */
+export async function isExistingPathAllowed(target: string): Promise<boolean> {
+  return isExistingPathWithinRoots(target, await getAllowedFileRoots());
+}
+
+/**
+ * The answer that refuses a request's project folder: 400 without one, 403
+ * when it is outside the folders Pi Web may read. Undefined when allowed.
+ */
+export async function cwdAccessRefusal(cwd: string | null | undefined): Promise<Response | undefined> {
+  if (!cwd) return Response.json({ error: "cwd required" }, { status: 400 });
+  if (!await isExistingPathAllowed(cwd)) return Response.json({ error: "Access denied" }, { status: 403 });
+  return undefined;
 }

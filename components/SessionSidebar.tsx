@@ -6,9 +6,9 @@ import { listSessionFamilies, type SessionFamily, isHiddenRelation } from "@/lib
 import { clearDraft } from "@/lib/draft-store";
 import { dispatchSessionRowContextMenu } from "@/lib/session-row-context-menu";
 import { newSessionDeepLink, sessionDeepLink } from "@/lib/session-links";
-import { cancelHoverPrefetch, prefetchSessionView, prefetchSessionViewOnHover, selectWhenSessionViewReady } from "@/lib/session-view-prefetch";
+import { sessionViewStore } from "@/lib/session-view-store";
 import { getRecentProjects } from "@/lib/project-groups";
-import { workspaceKeyOf } from "@/lib/workspace-memory";
+import { workspaceKeyOf } from "@/lib/browser-navigation";
 import {
   adjacentProjectMove,
   archivedFamilyIds,
@@ -71,7 +71,7 @@ import {
   type NewSessionTarget,
   type ProjectChoice,
   type WorktreeChoice,
-} from "@/lib/new-session-context";
+} from "@/lib/browser-navigation";
 import {
   chunkForSessionUiRequests,
   MAX_PROJECT_ORDER_KEYS,
@@ -1299,7 +1299,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
       onSelectSession(s, false, entryId, blockIndex, options);
     };
     if (s.id === selectedSessionIdRef.current) select();
-    else selectWhenSessionViewReady(s.id, select);
+    else sessionViewStore.selectWhenReady(s.id, select);
   }, [onSelectSession]);
 
   // A row the pointer rests on, or presses, is read ahead. Never the open
@@ -1307,8 +1307,8 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
   const handlePrefetchFamily = useCallback((family: SessionFamily, immediate: boolean) => {
     const id = family.root.id;
     if (id === selectedSessionIdRef.current) return;
-    if (immediate) void prefetchSessionView(id);
-    else prefetchSessionViewOnHover(id);
+    if (immediate) void sessionViewStore.prefetch(id);
+    else sessionViewStore.prefetchOnHover(id);
   }, []);
 
   // Every "new session" goes through here. The cwd moves first, on the click
@@ -2627,7 +2627,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     activeMenuRowKey,
     onSelectFamily: handleSelectFamily,
     onPrefetchFamily: handlePrefetchFamily,
-    onPrefetchCancel: cancelHoverPrefetch,
+    onPrefetchCancel: sessionViewStore.cancelHoverPrefetch,
     onToggleGroup: handleToggleGroup,
     onShowMore: handleShowMore,
     onShowLess: handleShowLess,

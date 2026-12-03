@@ -16,7 +16,7 @@ import type {
 import { listTrackedEventSources, readHttpProtocol, readPageVisibility, readRunningPoll } from "@/lib/page-debug";
 import { projectNameOf } from "@/lib/session-tree";
 import type { SessionInfo, SubagentSessionStatus } from "@/lib/types";
-import { workspaceKeyOf } from "@/lib/workspace-memory";
+import { workspaceKeyOf } from "@/lib/browser-navigation";
 import { MCP_SESSION_STATE_KEYS } from "./mcp-config-helpers";
 import type { Translate } from "@/lib/i18n/types";
 import { isRecord } from "@/lib/is-record";

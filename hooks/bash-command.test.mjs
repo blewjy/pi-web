@@ -14,7 +14,7 @@ const jiti = createJiti(import.meta.url, { tsconfigPaths: true, alias: { react: 
 const { renderHook } = await import(pathToFileURL(shimPath).href);
 const { useAgentSession } = await jiti.import("./useAgentSession.ts");
 const { clearDraft, getDraft } = await jiti.import("@/lib/draft-store");
-const { deleteSessionViewSnapshot } = await jiti.import("@/lib/session-view-cache");
+const { sessionViewStore } = await jiti.import("@/lib/session-view-store");
 
 globalThis.document ??= Object.assign(new EventTarget(), { visibilityState: "visible" });
 globalThis.window ??= new EventTarget();
@@ -84,7 +84,7 @@ async function setup({ fresh }) {
     hook.unmount();
     for (const source of sources) source.close();
     for (const key of ["A", "s1", "new:draft"]) clearDraft(key);
-    for (const key of ["A", "s1"]) deleteSessionViewSnapshot(key);
+    for (const key of ["A", "s1"]) sessionViewStore.invalidate(key);
   };
   const release = async () => {
     for (const resolve of server.held.splice(0)) resolve();

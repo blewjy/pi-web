@@ -1,21 +1,398 @@
-import { lstatSync, mkdirSync, readlinkSync, realpathSync } from "node:fs";
+import { createHmac, randomBytes } from "node:crypto";
+import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readlinkSync, readSync, realpathSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import type { McpExposure } from "@earendil-works/pi-coding-agent";
+import { CONFIG_DIR_NAME, type McpExposure } from "@earendil-works/pi-coding-agent";
 import lockfile from "proper-lockfile";
+import type { McpConfigFileProblem, McpOverrideKey } from "./api-types";
 import { writeFileExactModeAtomicSync } from "./atomic-file";
-import { serializeByKey } from "./key-serializer";
-import {
-  globalMcpConfigPath,
-  isMcpOverrideEntry,
-  jsonErrorMessage,
-  locateProjectMcpConfig,
-  PROJECT_MCP_CONFIG_MAX_BYTES,
-  projectMcpConfigCreatePath,
-  readResolvedConfigFile,
-} from "./mcp-config-read";
 import { errorCode, errorMessage } from "./errors";
 import { isRecord } from "./is-record";
+import { serializeByKey } from "./key-serializer";
+import { hasParentDirectorySegment, isPathWithinRoots, resolveRealRoots } from "./path-authorization";
 
+// Deep MCP Config Store: owns mcp.json path resolution, safe reading, UTF-8 BOM
+// handling, secret-scrubbed JSON parsing, override rules, canonical entry keys,
+// and atomic locked editing. Sits below mcp-host, mcp-config-read, and routes
+// with no cycles.
+
+// ---------------------------------------------------------------------------
+// Canonical config keys
+// ---------------------------------------------------------------------------
+// How an `mcp.json` entry is identified across the modules that compare
+// entries: the MCP host (`lib/mcp-host.ts`) diffs what it registered against
+// the files, and Settings › MCP (`lib/mcp-config-read.ts`) lists entries with
+// the key their last known status (`lib/mcp-status.ts`) was recorded under.
+// The host writes those statuses too, and `mcp-config-read` already imports
+// the host's module chain, so both live here rather than in either of them.
+
+/**
+ * How deep `canonicalJson()` follows arrays and objects. Real entries are a
+ * few levels deep; the entries hashed include an untrusted repository's
+ * `.pi/mcp.json`, which `JSON.parse` accepts hundreds of thousands of levels
+ * deep, and one recursion per level would overflow the stack at a few
+ * thousand.
+ */
+export const MCP_CONFIG_KEY_MAX_DEPTH = 64;
+
+/** What stands for an array or object below the depth limit: not JSON, so no value prints as it. */
+const TOO_DEEP = "<too deep>";
+
+/**
+ * JSON with sorted keys, so an entry compares equal however its file orders it.
+ * Total: past `MCP_CONFIG_KEY_MAX_DEPTH` levels an array or object prints as a
+ * fixed marker instead of being followed. The result only has to be the same
+ * for the same value, so two entries that differ only that deep compare equal.
+ */
+export function canonicalJson(value: unknown, depth = 0): string {
+  if (Array.isArray(value) || isRecord(value)) {
+    if (depth >= MCP_CONFIG_KEY_MAX_DEPTH) return TOO_DEEP;
+    if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item, depth + 1)).join(",")}]`;
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key], depth + 1)}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+// One key per server process: hot reload re-evaluates this module, globalThis keeps it.
+const CONFIG_KEY_SECRET: symbol = Symbol.for("pi-web:mcp-config-key-secret");
+
+/**
+ * What identifies an entry's content, so a status recorded for it can be
+ * dropped once the entry changes: an HMAC of its canonical JSON (sorted keys)
+ * under a key this process picked at random. Never the JSON itself, which
+ * would carry every literal env and header value to the browser, and not a
+ * plain hash either, which a weak password in an otherwise visible entry
+ * would not survive. Stable for the life of the process, like the statuses
+ * it is compared with.
+ */
+export function mcpConfigKey(value: unknown): string {
+  const store = globalThis as Record<symbol, Buffer | undefined>;
+  const secret = (store[CONFIG_KEY_SECRET] ??= randomBytes(32));
+  return createHmac("sha256", secret).update(canonicalJson(value)).digest("base64url");
+}
+
+/**
+ * The key of an `mcp.json` entry as pi loads it: the validator's copy when it
+ * accepts the entry (`validated`, the return of `validateMcpServerConfig()`),
+ * else the entry as written. The copy has the exposure aliases resolved
+ * (`codemode-deferred` reads `codemode`), and it is what `loadMcpConfig()`
+ * hands the MCP host, so the host and Settings key an entry alike.
+ */
+export function mcpEntryConfigKey(value: unknown, validated: unknown): string {
+  return mcpConfigKey(isRecord(validated) ? validated : value);
+}
+
+// ---------------------------------------------------------------------------
+// Project overrides of global servers
+// ---------------------------------------------------------------------------
+// Project overrides of global MCP servers (pi 1.0.1): a project `.pi/mcp.json`
+// entry without `command`, `url` or `type` changes only `enabled`, `exposure`
+// and `toolExposure` of the global server of its name. The rules of the SDK's
+// `loadMcpConfig()` and `updateMcpServerConfig()`, for the listing
+// (`lib/mcp-config-read.ts`), the writer (`lib/mcp-config-file.ts`) and the
+// MCP host (`lib/mcp-host.ts`), which may not import the listing.
+
+/** What a project override may set (the SDK's module-private `OVERRIDE_KEYS`), in its order. */
+export const MCP_OVERRIDE_KEYS: readonly McpOverrideKey[] = ["enabled", "exposure", "toolExposure"];
+
+/**
+ * Whether an entry overrides the global server of its name instead of
+ * defining a server: the SDK's `isOverride()`, an object without `command`,
+ * `url` or `type`. `loadMcpConfig()` reads one so only in a project file.
+ */
+export function isMcpOverrideEntry(value: unknown): boolean {
+  return isRecord(value) && value.command === undefined && value.url === undefined && value.type === undefined;
+}
+
+/**
+ * Why `loadMcpConfig()` skips a project override, in its words (less the
+ * file's path, as the validator's): no global server of its name that loads,
+ * or a key it may not set. Undefined when the override applies, once the
+ * global entry with its keys passes the validator.
+ */
+export function mcpOverrideRefusal(name: string, value: Record<string, unknown>, hasBase: boolean): string | undefined {
+  if (!hasBase) return `server "${name}" needs "command" or "url", or a global server to override`;
+  const extra = Object.keys(value).some((key) => !(MCP_OVERRIDE_KEYS as readonly string[]).includes(key));
+  return extra ? `server "${name}": an override can only set ${MCP_OVERRIDE_KEYS.join(", ")}` : undefined;
+}
+
+// ---------------------------------------------------------------------------
+// Scrubbed JSON parse errors
+// ---------------------------------------------------------------------------
+// What `JSON.parse` said about an `mcp.json`, without the source text it
+// quotes. Settings › MCP shows a file's parse error (`lib/mcp-config-read.ts`),
+// the writer refuses with it (`lib/mcp-config-file.ts`), and the MCP host logs
+// what the SDK's `loadMcpConfig()` reports (`lib/mcp-host.ts`). The host cannot
+// import `mcp-config-read`, whose module chain leads back to it, so the rule
+// lives here, with no imports.
+
+// V8's message for an unexpected token quotes the source around it instead of
+// giving a position: the whole text when it is shorter than 21 characters,
+// else up to 10 characters on either side, with `...` where it was cut.
+const UNEXPECTED_TOKEN = /^Unexpected token '([\s\S])', ([\s\S]*) is not valid JSON$/;
+const TOKEN_CONTEXT = 10;
+
+/** Where V8's quoted context puts the unexpected token in `text`, or undefined when it cannot be told. */
+function unexpectedTokenPosition(text: string, token: string, quoted: string): number | undefined {
+  const cutBefore = quoted.startsWith('..."');
+  const cutAfter = quoted.endsWith('"...');
+  const inner = quoted.slice(cutBefore ? 3 : 0, cutAfter ? -3 : undefined);
+  if (inner.length < 2 || !inner.startsWith('"') || !inner.endsWith('"')) return undefined;
+  // The whole text: V8 says nothing about where in it.
+  if (!cutBefore && !cutAfter) return undefined;
+  const context = inner.slice(1, -1);
+  let position: number;
+  if (!cutBefore) {
+    if (!text.startsWith(context)) return undefined;
+    position = context.length - TOKEN_CONTEXT;
+  } else if (!cutAfter) {
+    if (!text.endsWith(context)) return undefined;
+    position = text.length - context.length + TOKEN_CONTEXT;
+  } else {
+    position = text.indexOf(context);
+    while (position >= 0 && text[position + TOKEN_CONTEXT] !== token) position = text.indexOf(context, position + 1);
+    if (position < 0) return undefined;
+    position += TOKEN_CONTEXT;
+  }
+  return text[position] === token ? position : undefined;
+}
+
+/** `at position 62 (line 5 column 7)`, as V8 words the messages that give one. */
+function describePosition(text: string, position: number): string {
+  const before = text.slice(0, position);
+  const line = before.split("\n").length;
+  const column = position - before.lastIndexOf("\n");
+  return `at position ${position} (line ${line} column ${column})`;
+}
+
+/**
+ * The parser's message without the source text it quotes. For an unexpected
+ * token V8 quotes up to twenty characters around it (`Unexpected token ''',
+ * ..."B_TOKEN": 'ghp_abcde"... is not valid JSON`), and that text is often a
+ * literal secret — a single-quoted value is the usual mistake. The message
+ * keeps the token only when it is punctuation, never a letter or a digit of
+ * a value, and gives the position the quote stood for. Messages that already
+ * give a position quote nothing and are kept.
+ */
+export function jsonErrorMessage(error: unknown, text: string): string {
+  const message = errorMessage(error);
+  if (!message.includes('"')) return message;
+  const match = UNEXPECTED_TOKEN.exec(message);
+  if (!match) return "Not valid JSON";
+  const [, token, quoted] = match;
+  const code = token.charCodeAt(0);
+  const shown = /[\p{L}\p{N}]/u.test(token)
+    ? ""
+    : /[\p{P}\p{S}]/u.test(token)
+      ? ` '${token}'`
+      : ` U+${code.toString(16).toUpperCase().padStart(4, "0")}`;
+  const position = unexpectedTokenPosition(text, token, quoted);
+  return `Unexpected token${shown} in JSON${position === undefined ? "" : ` ${describePosition(text, position)}`}`;
+}
+
+/** How V8 ends a parse error that quotes the source (`... is not valid JSON`). */
+const QUOTES_SOURCE = /is not valid JSON$/;
+
+/**
+ * One of `loadMcpConfig().errors`, safe to log. The SDK words a file it
+ * cannot parse as `${path}: ${error.message}`, and V8's message for an
+ * unexpected token quotes up to twenty characters around it, often part of a
+ * literal secret; such a message is reworded by `jsonErrorMessage()`, keeping
+ * the path. Everything else is kept as it is: the validator's messages name
+ * servers and fields, never values, and a read error names the path and errno.
+ * `paths` are the files the SDK read, which prefix its messages.
+ */
+export function scrubMcpLoadError(message: string, paths: readonly string[]): string {
+  const prefix = paths.map((path) => `${path}: `).find((candidate) => message.startsWith(candidate)) ?? "";
+  const rest = message.slice(prefix.length);
+  return QUOTES_SOURCE.test(rest) ? `${prefix}${jsonErrorMessage(rest, "")}` : message;
+}
+
+// ---------------------------------------------------------------------------
+// Safe mcp.json location, reading, BOM stripping, and parsing
+// ---------------------------------------------------------------------------
+
+export function globalMcpConfigPath(agentDir: string): string {
+  return join(agentDir, "mcp.json");
+}
+
+export function projectMcpConfigPath(cwd: string): string {
+  return join(cwd, CONFIG_DIR_NAME, "mcp.json");
+}
+
+/** The largest project file that is parsed; it comes from a repository nobody may have trusted. */
+export const PROJECT_MCP_CONFIG_MAX_BYTES = 1024 * 1024;
+/**
+ * The most servers a project file may declare to be listed. A repository's
+ * file of 1 MiB holds tens of thousands of names, each of which would be
+ * validated, hashed and sent to the panel (tens of megabytes) and to the trust
+ * dialog; past this the file is reported as a problem instead, as one over
+ * 1 MiB is.
+ */
+export const MCP_PROJECT_MAX_SERVERS = 200;
+
+/** Windows defines neither flag; it has no FIFOs, and the real-path check still refuses a link that leads outside. */
+const OPEN_FLAGS = constants.O_RDONLY | (constants.O_NONBLOCK || 0) | (constants.O_NOFOLLOW || 0);
+
+/** Drop a leading UTF-8 BOM, matching the SDK's loadMcpConfig() and editMcpServers(). */
+export function stripUtf8Bom(text: string): string {
+  return text.replace(/^\uFEFF/, "");
+}
+
+export type McpConfigJsonParseResult =
+  | { ok: true; document: Record<string, unknown>; text: string }
+  | { ok: false; reason: "unparsable" | "invalid-shape"; error: string };
+
+/**
+ * Parse an mcp.json file's text once: strips a leading UTF-8 BOM, scrubs any
+ * syntax error so secrets are never quoted, and verifies that the root is an
+ * object whose `mcpServers` (when present) is also an object.
+ */
+export function parseMcpConfigJson(rawText: string): McpConfigJsonParseResult {
+  const text = stripUtf8Bom(rawText);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (error) {
+    return { ok: false, reason: "unparsable", error: jsonErrorMessage(error, text) };
+  }
+  if (!isRecord(parsed) || (parsed.mcpServers !== undefined && !isRecord(parsed.mcpServers))) {
+    return { ok: false, reason: "invalid-shape", error: 'expected an object with an "mcpServers" object' };
+  }
+  return { ok: true, document: parsed, text };
+}
+
+/** What reading a resolved path gave: the text and the file's permission bits, or why it was not read. */
+export type ResolvedConfigFileRead =
+  | { ok: true; text: string; mode: number }
+  | { ok: false; reason: Extract<McpConfigFileProblem["reason"], "not-a-file" | "too-large" | "unreadable">; error: string; code?: string };
+
+/**
+ * Read the file at `realPath`, which has no link left in it: opened once
+ * without following a link swapped in since and without blocking on a FIFO,
+ * then checked through what was opened. A FIFO or a device is never read.
+ */
+export function readResolvedConfigFile(realPath: string, maxBytes: number | undefined): ResolvedConfigFileRead {
+  let fd: number | undefined;
+  try {
+    fd = openSync(realPath, OPEN_FLAGS);
+    const stats = fstatSync(fd);
+    const mode = stats.mode & 0o777;
+    if (!stats.isFile()) return { ok: false, reason: "not-a-file", error: "not a regular file" };
+    if (maxBytes === undefined) return { ok: true, text: readFileSync(fd, "utf8"), mode };
+    if (stats.size > maxBytes) return { ok: false, reason: "too-large", error: `larger than ${maxBytes} bytes` };
+    // One byte past the limit: a file still growing past it is not parsed.
+    const limit = maxBytes + 1;
+    const chunks: Buffer[] = [];
+    let length = 0;
+    while (length < limit) {
+      const chunk = Buffer.alloc(Math.min(limit - length, 64 * 1024));
+      const read = readSync(fd, chunk, 0, chunk.length, null);
+      if (read === 0) break;
+      chunks.push(chunk.subarray(0, read));
+      length += read;
+    }
+    if (length > maxBytes) return { ok: false, reason: "too-large", error: `larger than ${maxBytes} bytes` };
+    return { ok: true, text: Buffer.concat(chunks, length).toString("utf8"), mode };
+  } catch (error) {
+    const code = errorCode(error);
+    return { ok: false, reason: "unreadable", error: errorMessage(error), ...(code ? { code } : {}) };
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
+/** Where a project's `.pi/mcp.json` leads under the link rule, before anything is read from it. */
+export type ProjectMcpConfigLocation =
+  | { kind: "found"; path: string; realPath: string }
+  | { kind: "missing"; path: string }
+  | {
+      kind: "refused";
+      path: string;
+      /** Where the link leads, when it leads somewhere. */
+      realPath?: string;
+      reason: Extract<McpConfigFileProblem["reason"], "link-dangling" | "link-outside" | "unreadable">;
+      error: string;
+    };
+
+function isSymbolicLink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The project file under the link rule: its real path, a link in the file or
+ * in `.pi/` above it included, must be inside `allowedRoots`, and a dangling
+ * link is refused rather than taken for a missing file.
+ */
+export function locateProjectMcpConfig(cwd: string, allowedRoots: Set<string>): ProjectMcpConfigLocation {
+  const path = projectMcpConfigPath(cwd);
+  if (hasParentDirectorySegment(path)) return { kind: "refused", path, reason: "unreadable", error: "the path has a .. segment" };
+  let realPath: string;
+  try {
+    realPath = realpathSync(path);
+  } catch (error) {
+    if (isSymbolicLink(path)) return { kind: "refused", path, reason: "link-dangling", error: "a symbolic link to nothing" };
+    if (errorCode(error) !== "ENOENT") return { kind: "refused", path, reason: "unreadable", error: errorMessage(error) };
+    return { kind: "missing", path };
+  }
+  if (!isPathWithinRoots(realPath, resolveRealRoots(allowedRoots))) {
+    return { kind: "refused", path, realPath, reason: "link-outside", error: "a symbolic link outside the folders Pi Web may read" };
+  }
+  return { kind: "found", path, realPath };
+}
+
+/**
+ * Where a project file that does not exist yet would be created, under the
+ * same rule: inside the real `.pi/` folder when there is one, which must
+ * resolve inside `allowedRoots` (a dangling `.pi` link is refused), else in a
+ * `.pi/` the writer creates in the project folder's real path.
+ */
+export function projectMcpConfigCreatePath(
+  cwd: string,
+  allowedRoots: Set<string>,
+): { ok: true; realPath: string } | { ok: false; reason: "link-dangling" | "link-outside" | "unreadable"; error: string } {
+  const dir = join(cwd, CONFIG_DIR_NAME);
+  if (hasParentDirectorySegment(dir)) return { ok: false, reason: "unreadable", error: "the path has a .. segment" };
+  let realDir: string;
+  try {
+    realDir = realpathSync(dir);
+  } catch (error) {
+    if (isSymbolicLink(dir)) return { ok: false, reason: "link-dangling", error: "a symbolic link to nothing" };
+    if (errorCode(error) !== "ENOENT") return { ok: false, reason: "unreadable", error: errorMessage(error) };
+    try {
+      realDir = join(realpathSync(cwd), CONFIG_DIR_NAME);
+    } catch (cwdError) {
+      return { ok: false, reason: "unreadable", error: errorMessage(cwdError) };
+    }
+  }
+  if (!isPathWithinRoots(realDir, resolveRealRoots(allowedRoots))) {
+    return { ok: false, reason: "link-outside", error: "a symbolic link outside the folders Pi Web may read" };
+  }
+  return { ok: true, realPath: join(realDir, "mcp.json") };
+}
+
+/**
+ * Raw `mcpServers` entries from an untrusted project's `.pi/mcp.json`, read
+ * through the same bounded, no-follow, BOM-stripping store path as Settings
+ * and the writer. Returns `[]` when missing, outside `cwd`, oversized, or
+ * invalid JSON.
+ */
+export function readUntrustedProjectMcpEntries(cwd: string): [name: string, value: unknown][] {
+  const location = locateProjectMcpConfig(cwd, new Set([cwd]));
+  if (location.kind !== "found") return [];
+  const read = readResolvedConfigFile(location.realPath, PROJECT_MCP_CONFIG_MAX_BYTES);
+  if (!read.ok) return [];
+  const parsed = parseMcpConfigJson(read.text);
+  if (!parsed.ok || !isRecord(parsed.document.mcpServers)) return [];
+  return Object.entries(parsed.document.mcpServers);
+}
+
+// ---------------------------------------------------------------------------
+// Atomic locked mcp.json editing
+// ---------------------------------------------------------------------------
 // Pi Web's `mcp.json` writer (ADR 0006, "Writes"). The SDK's editors
 // (`dist/extensions/mcp/config.js` add/update/removeMcpServerConfig, which the
 // internals adapter loads) are the semantics this mirrors byte for byte: the
@@ -183,16 +560,10 @@ export function serializeMcpConfig(document: Record<string, unknown>, originalTe
  * may hold secrets.
  */
 export function parseMcpConfigDocument(text: string | undefined, path: string): Record<string, unknown> {
-  let parsed: unknown;
-  try {
-    parsed = text === undefined ? {} : JSON.parse(text);
-  } catch (error) {
-    throw new McpConfigWriteError("unparsable", path, `${path}: ${jsonErrorMessage(error, text ?? "")}`);
-  }
-  if (!isRecord(parsed) || (parsed.mcpServers !== undefined && !isRecord(parsed.mcpServers))) {
-    throw new McpConfigWriteError("invalid-shape", path, `${path}: expected an object with an "mcpServers" object`);
-  }
-  return parsed;
+  if (text === undefined) return {};
+  const result = parseMcpConfigJson(text);
+  if (!result.ok) throw new McpConfigWriteError(result.reason, path, `${path}: ${result.error}`);
+  return result.document;
 }
 
 // ---------------------------------------------------------------------------
@@ -354,17 +725,21 @@ export function editMcpConfigFile<T>(
       let text: string | undefined;
       let existingMode: number | undefined;
       if (read.ok) {
-        // A leading byte-order mark is dropped, as the SDK's `editMcpServers()`
-        // drops it: neither parsed nor written back.
-        text = read.text.replace(/^\uFEFF/, "");
+        text = read.text;
         existingMode = read.mode;
       } else if (read.code !== "ENOENT") {
         throw new McpConfigWriteError(read.reason, resolved.path, `${resolved.path}: ${read.error}`);
       }
-      const document = parseMcpConfigDocument(text, resolved.path);
+      // Single BOM strip happens inside parseMcpConfigJson (matching the SDK's editMcpServers()).
+      const parsed = text === undefined ? undefined : parseMcpConfigJson(text);
+      if (parsed && !parsed.ok) {
+        throw new McpConfigWriteError(parsed.reason, resolved.path, `${resolved.path}: ${parsed.error}`);
+      }
+      const document = parsed ? parsed.document : {};
+      const originalText = parsed ? parsed.text : undefined;
       const servers = isRecord(document.mcpServers) ? document.mcpServers : undefined;
       const { changed, value } = edit({ document, servers, exists: text !== undefined, path: resolved.path });
-      if (changed) writeFileExactModeAtomicSync(resolved.realPath, serializeMcpConfig(document, text), resolved.mode(existingMode));
+      if (changed) writeFileExactModeAtomicSync(resolved.realPath, serializeMcpConfig(document, originalText), resolved.mode(existingMode));
       return { value, written: changed, path: resolved.path, realPath: resolved.realPath };
     } finally {
       await release();

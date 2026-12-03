@@ -10,7 +10,7 @@ const shimPath = fileURLToPath(new URL("./__fixtures__/react-hook-shim.mjs", imp
 const jiti = createJiti(import.meta.url, { tsconfigPaths: true, alias: { react: shimPath } });
 const { renderHook } = await import(pathToFileURL(shimPath).href);
 const { useAgentSession } = await jiti.import("./useAgentSession.ts");
-const { deleteSessionViewSnapshot, getSessionViewSnapshot } = await jiti.import("@/lib/session-view-cache");
+const { sessionViewStore } = await jiti.import("@/lib/session-view-store");
 
 globalThis.document ??= Object.assign(new EventTarget(), { visibilityState: "visible" });
 globalThis.window ??= new EventTarget();
@@ -130,7 +130,7 @@ async function setup({ hold = [] } = {}) {
     hook.unmount();
     for (const source of sources) source.close();
     mock.timers.reset();
-    deleteSessionViewSnapshot("A");
+    sessionViewStore.invalidate("A");
   };
   return { hook, server, flush, connect, emit, post, release, texts, teardown };
 }
@@ -263,7 +263,7 @@ test("the cached view survives a session switch after an idle message", async ()
   try {
     await env.post("c1", custom("Build finished"));
     env.hook.unmount();
-    assert.deepEqual(getSessionViewSnapshot("A")?.entryIds, ["e3", "e4", "c1"], "the unmount kept the view");
+    assert.deepEqual(sessionViewStore.open("A")?.entryIds, ["e3", "e4", "c1"], "the unmount kept the view");
     // Coming back shows it before the session read answers.
     env.server.hold.add("full");
     again = renderHook(useAgentSession, { session: { id: "A", cwd: "/project", path: "/A.jsonl", name: "A" }, newSessionCwd: null, newSessionDraftKey: null, t: (key) => key });
@@ -274,7 +274,7 @@ test("the cached view survives a session switch after an idle message", async ()
   } finally {
     again?.unmount();
     mock.timers.reset();
-    deleteSessionViewSnapshot("A");
+    sessionViewStore.invalidate("A");
   }
 });
 

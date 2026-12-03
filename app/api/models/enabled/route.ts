@@ -25,7 +25,7 @@ import {
 import type { EnabledModelsInput } from "@/lib/enabled-models";
 import { getModelRuntimeWithExtensions } from "@/lib/model-runtime";
 import { withDeferredProviderModels } from "@/lib/deferred-provider-models";
-import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
+import { getAllowedFileRoots, isExistingPathWithinRoots } from "@/lib/path-authorization";
 import { invalidateModelsCache } from "@/lib/models-cache";
 
 export const dynamic = "force-dynamic";
@@ -85,7 +85,7 @@ async function resolveCwd(raw: string | null): Promise<{ cwd: string } | { error
     return { error: Response.json({ error: `Not a directory: ${cwd}` }, { status: 400 }) };
   }
   const allowedRoots = await getAllowedFileRoots();
-  if (!isExistingFilePathAllowed(cwd, allowedRoots)) {
+  if (!isExistingPathWithinRoots(cwd, allowedRoots)) {
     return { error: Response.json({ error: "Access denied" }, { status: 403 }) };
   }
   return { cwd };

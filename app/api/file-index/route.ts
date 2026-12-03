@@ -5,10 +5,10 @@ import fs from "fs";
 import path from "path";
 import {
   getAllowedFileRoots,
-  isExistingFilePathAllowed,
-  isFilePathAllowed,
+  isExistingPathWithinRoots,
+  isPathWithinRoots,
   isWindowsAbsolutePath,
-} from "@/lib/file-access";
+} from "@/lib/path-authorization";
 import { readOnlyGitEnvironment } from "@/lib/git-environment";
 import { buildEntriesFromFiles, filterFileEntries, type FileIndexEntry } from "@/lib/file-fuzzy";
 
@@ -128,7 +128,7 @@ export async function GET(req: NextRequest) {
     const query = req.nextUrl.searchParams.get("q")?.slice(0, MAX_QUERY_LENGTH) ?? "";
 
     const allowedRoots = await getAllowedFileRoots();
-    if (!isFilePathAllowed(cwd, allowedRoots)) {
+    if (!isPathWithinRoots(cwd, allowedRoots)) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
 
@@ -141,7 +141,7 @@ export async function GET(req: NextRequest) {
     if (!stat.isDirectory()) {
       return NextResponse.json({ error: "Not a directory" }, { status: 400 });
     }
-    if (!isExistingFilePathAllowed(cwd, allowedRoots)) {
+    if (!isExistingPathWithinRoots(cwd, allowedRoots)) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
 

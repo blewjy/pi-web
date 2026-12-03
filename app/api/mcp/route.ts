@@ -19,7 +19,7 @@ import {
   setMcpServersEnabled,
   type McpConfigFileTarget,
   type McpEnabledOutcome,
-} from "@/lib/mcp-config-file";
+} from "@/lib/mcp-config-store";
 import {
   MCP_ADD_MAX_TEXT,
   prepareMcpAdd,
@@ -59,7 +59,7 @@ export const dynamic = "force-dynamic";
 // project's servers as safely as the global ones. Without `cwd` it lists the
 // global file alone; Settings › MCP does not need a project.
 //
-// POST changes one file through `lib/mcp-config-file.ts` (locked, atomic, the
+// POST changes one file through `lib/mcp-config-store.ts` (locked, atomic, the
 // SDK editor's bytes) and answers with the overview GET would give, so the
 // panel replaces its listing without a second request. Open sessions apply a
 // change at their next message, when their MCP host reads the files again.

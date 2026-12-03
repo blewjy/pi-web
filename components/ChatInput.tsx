@@ -23,13 +23,16 @@ import {
   buildEntriesFromFiles, buildAtInsertText, extractAtQuery, filterFileEntries,
   type AtQueryMatch, type FileIndexEntry,
 } from "@/lib/file-fuzzy";
-import { extractHashQuery, filterSessionEntries, HASH_RESULT_LIMIT, type HashQueryMatch } from "@/lib/session-fuzzy";
 import {
   canAddSessionReference,
+  extractHashQuery,
+  filterSessionEntries,
+  HASH_RESULT_LIMIT,
   referenceTitle,
   withSessionReferences,
+  type HashQueryMatch,
   type SessionReferenceTarget,
-} from "@/lib/session-reference-target";
+} from "@/lib/session-reference";
 import { formatShortRelativeTime } from "@/lib/i18n/format";
 import { getMarkdownListContinuation } from "@/lib/markdown-list-continuation";
 import { quoteSeparator } from "@/lib/quoted-selection";
@@ -1005,7 +1008,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
 
   // A referenced session joins the composer as a chip: its text never enters the
   // textarea, so the draft stays the user's own words and the token is built
-  // when the message is sent (lib/session-reference-target.ts).
+  // when the message is sent (lib/session-reference.ts).
   const addSessionReference = useCallback((reference: SessionReferenceTarget) => {
     const current = attachedReferencesRef.current;
     const next = canAddSessionReference(current, reference.id) ? [...current, reference] : current;

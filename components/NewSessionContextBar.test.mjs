@@ -10,7 +10,7 @@ const { I18nProvider } = await jiti.import("@/hooks/useI18n");
 const { NewSessionContextBar } = await jiti.import("./NewSessionContextBar.tsx");
 const source = await readFile(new URL("./NewSessionContextBar.tsx", import.meta.url), "utf8");
 const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
-const contextSource = await readFile(new URL("../lib/new-session-context.ts", import.meta.url), "utf8");
+const contextSource = await readFile(new URL("../lib/browser-navigation.ts", import.meta.url), "utf8");
 
 const h = React.createElement;
 const noop = () => {};
@@ -44,7 +44,7 @@ function render(props = {}) {
 test("the bar shows the project's name and the worktree's branch as two menu buttons", () => {
   const html = render();
   // No visible label: the folder icon says what the row is; the group keeps its name.
-  assert.match(html, /^<div class="new-session-context"><div class="project-picker is-inline" role="group" aria-label="New session location"><button /);
+  assert.match(html, /^<div class="browser-navigation"><div class="project-picker is-inline" role="group" aria-label="New session location"><button /);
   assert.equal((html.match(/New session location/g) ?? []).length, 1);
   // The project: a 12px folder icon, its name in code type, a chevron; the
   // full path is the tooltip (and the menu's rows), never the button's text.
@@ -58,7 +58,7 @@ test("the bar shows the project's name and the worktree's branch as two menu but
   assert.doesNotMatch(main, /project-picker-note|is-linked/);
   assert.doesNotMatch(html, /project-picker-note|project-picker-divider|style=/);
   // The side padding is the header's (ChatWindow), on phones too.
-  assert.match(render({ mobile: true }), /^<div class="new-session-context"><div class="project-picker is-inline"/);
+  assert.match(render({ mobile: true }), /^<div class="browser-navigation"><div class="project-picker is-inline"/);
 });
 
 test("the project's name is the menus': its display name, else its folder's, its parent only where names collide", () => {

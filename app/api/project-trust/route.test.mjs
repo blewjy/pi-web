@@ -24,7 +24,7 @@ await mkdir(fresh, { recursive: true });
 await mkdir(outside, { recursive: true });
 
 const jiti = createJiti(import.meta.url, { alias: { "@": process.cwd() } });
-const { allowFileRoot } = await jiti.import("../../../lib/file-access.ts");
+const { allowFileRoot } = await jiti.import("../../../lib/path-authorization.ts");
 const { SECRET_MASK } = await jiti.import("../../../lib/mcp-secrets.ts");
 const { GET, POST } = await jiti.import("./route.ts");
 allowFileRoot(cwd);

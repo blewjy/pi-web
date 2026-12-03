@@ -1,7 +1,4 @@
-import { closeSync, constants, fstatSync, openSync, readSync, realpathSync } from "node:fs";
-import { join } from "node:path";
 import {
-  CONFIG_DIR_NAME,
   type ExtensionAPI,
   type ExtensionContext,
   type InlineExtension,
@@ -13,9 +10,17 @@ import {
 import type { McpHostInactiveInfo, McpScope, McpSessionState, McpSessionStatus } from "./api-types";
 import type { DebugMcpHost } from "./debug-types";
 import { isBuiltinMcpCommand, isMcpExtensionCommand } from "./mcp-command";
-import { canonicalJson, mcpConfigKey, mcpEntryConfigKey } from "./mcp-config-key";
-import { scrubMcpLoadError } from "./mcp-json-error";
-import { isMcpOverrideEntry, mcpOverrideRefusal } from "./mcp-override";
+import {
+  canonicalJson,
+  globalMcpConfigPath,
+  isMcpOverrideEntry,
+  mcpConfigKey,
+  mcpEntryConfigKey,
+  mcpOverrideRefusal,
+  projectMcpConfigPath,
+  readUntrustedProjectMcpEntries,
+  scrubMcpLoadError,
+} from "./mcp-config-store";
 import {
   forgetMcpHostInactive,
   forgetMcpStatus,
@@ -28,7 +33,6 @@ import {
   type McpStatusEntry,
 } from "./mcp-status";
 import { aborted, createTestRedactor, maskStatusError, maskStatusStderr } from "./mcp-test";
-import { hasParentDirectorySegment, isPathWithinRoots, resolveRealRoots } from "./path-security";
 import type { McpTransport, PiSdkInternals } from "./pi-sdk-internals";
 import { mayReadProjectConfigNow } from "./project-trust";
 import { cancellableDelay } from "./cancellable-delay";
@@ -123,50 +127,8 @@ function logConfigErrorOnce(message: string): void {
  */
 export const MCP_UNTRUSTED_REPORT_MAX = 100;
 
-const PROJECT_CONFIG_MAX_BYTES = 1024 * 1024;
-/** Windows defines neither flag; it has no FIFOs, and the realpath check still refuses a link that leads outside. */
-const NAMES_OPEN_FLAGS = constants.O_RDONLY | (constants.O_NONBLOCK || 0) | (constants.O_NOFOLLOW || 0);
-
-/**
- * The entries an untrusted project's `.pi/mcp.json` declares, so the host can
- * report why they do not connect: each name with its raw value, which is only
- * hashed into the key its status is recorded under (`mcpConfigKey()`), never
- * validated, resolved, or run. The file is repository-controlled and read
- * before anyone trusted it, so only a regular file of at most 1 MiB that
- * resolves inside the project is parsed. The resolved path is opened once,
- * without following a link swapped in since and without blocking on a FIFO,
- * and the checks run on what was opened rather than on the path again: a link
- * to a file elsewhere on the disk is refused before opening, and a FIFO or a
- * device is opened without blocking and never read.
- */
 export function untrustedProjectServerEntries(cwd: string): [name: string, value: unknown][] {
-  const path = join(cwd, CONFIG_DIR_NAME, "mcp.json");
-  let fd: number | undefined;
-  try {
-    if (hasParentDirectorySegment(path)) return [];
-    const realPath = realpathSync(path);
-    if (!isPathWithinRoots(realPath, resolveRealRoots(new Set([cwd])))) return [];
-    fd = openSync(realPath, NAMES_OPEN_FLAGS);
-    const stats = fstatSync(fd);
-    if (!stats.isFile() || stats.size > PROJECT_CONFIG_MAX_BYTES) return [];
-    // One byte past the size it reported: a file still growing is not parsed.
-    const buffer = Buffer.alloc(stats.size + 1);
-    let length = 0;
-    while (length < buffer.length) {
-      const read = readSync(fd, buffer, length, buffer.length - length, null);
-      if (read === 0) break;
-      length += read;
-    }
-    if (length > stats.size) return [];
-    // A leading byte-order mark is dropped, as the SDK's `loadMcpConfig()` drops it.
-    const parsed: unknown = JSON.parse(buffer.toString("utf8", 0, length).replace(/^\uFEFF/, ""));
-    return isRecord(parsed) && isRecord(parsed.mcpServers) ? Object.entries(parsed.mcpServers) : [];
-  } catch {
-    // Missing, unreadable, swapped for a link, or not JSON: there are no names to report.
-    return [];
-  } finally {
-    if (fd !== undefined) closeSync(fd);
-  }
+  return readUntrustedProjectMcpEntries(cwd);
 }
 
 /**
@@ -960,7 +922,7 @@ class HostInstance {
       logConfigErrorOnce(`cannot read mcp.json: ${errorMessage(error)}`);
     }
     // The path the SDK reads the project's entries from, which Settings lists them under.
-    const projectPath = join(ctx.cwd, CONFIG_DIR_NAME, "mcp.json");
+    const projectPath = projectMcpConfigPath(ctx.cwd);
     // After the SDK's read, so a file that landed since the trust read is reported too.
     if (!projectReadable) {
       const entries = untrustedProjectServerEntries(ctx.cwd);
@@ -987,7 +949,7 @@ class HostInstance {
     // error quotes the file around the bad token, often part of a secret, so it is reworded.
     // At most a few per sync: errors past what the dedupe set holds would each be logged again
     // at every sync, so the rest are one line with their count.
-    const loadedPaths = [join(this.options.agentDir, "mcp.json"), projectPath];
+    const loadedPaths = [globalMcpConfigPath(this.options.agentDir), projectPath];
     for (const error of loaded.errors.slice(0, CONFIG_ERRORS_LOGGED_PER_SYNC)) logConfigErrorOnce(scrubMcpLoadError(error, loadedPaths));
     if (loaded.errors.length > CONFIG_ERRORS_LOGGED_PER_SYNC) {
       logConfigErrorOnce(`${loaded.errors.length - CONFIG_ERRORS_LOGGED_PER_SYNC} more errors in mcp.json are not logged`);

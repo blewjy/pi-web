@@ -19,7 +19,7 @@ const jiti = createJiti(import.meta.url, { tsconfigPaths: true, alias: { react: 
 const { renderHook } = await import(pathToFileURL(shimPath).href);
 const { useAgentSession } = await jiti.import("./useAgentSession.ts");
 const { clearDraft, getDraft, setDraft } = await jiti.import("@/lib/draft-store");
-const { deleteSessionViewSnapshot, getSessionViewSnapshot } = await jiti.import("@/lib/session-view-cache");
+const { sessionViewStore } = await jiti.import("@/lib/session-view-store");
 
 globalThis.document ??= Object.assign(new EventTarget(), { visibilityState: "visible" });
 globalThis.window ??= new EventTarget();
@@ -133,7 +133,7 @@ async function setup({ fresh = false, context } = {}) {
   const isBubble = (message) => message.role === "user" && JSON.stringify(message.content).includes("first submission");
   const bubble = () => hook.result.messages.some(isBubble);
   // The session's cached view, which a read of an unchanged file keeps.
-  const cachedBubble = () => Boolean(getSessionViewSnapshot(sid)?.messages.some(isBubble));
+  const cachedBubble = () => Boolean(sessionViewStore.open(sid)?.messages.some(isBubble));
   let unmounted = false;
   const unmount = () => { if (!unmounted) { unmounted = true; hook.unmount(); } };
   const teardown = () => {
@@ -142,7 +142,7 @@ async function setup({ fresh = false, context } = {}) {
     mock.timers.reset();
     for (const key of ["A", "B", "s1", "new:draft", "parked-new:/project"]) clearDraft(key);
     // A cached view would open the next test's session on this one's messages.
-    for (const key of ["A", "s1"]) deleteSessionViewSnapshot(key);
+    for (const key of ["A", "s1"]) sessionViewStore.invalidate(key);
   };
   return { hook, sid, server, prompts, connect, tick, emit, answer, notices, bubble, cachedBubble, unmount, teardown };
 }

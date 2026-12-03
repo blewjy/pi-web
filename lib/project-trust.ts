@@ -8,7 +8,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { FreshFolderTrustBreadth, ProjectTrustStatus } from "./api-types";
 import { serializeByKey } from "./key-serializer";
-import { isPathWithinRoots } from "./path-security";
+import { isPathWithinRoots } from "./path-authorization";
 import { realPathOrResolved, samePath } from "./paths";
 import { errorMessage } from "./errors";
 

@@ -23,7 +23,7 @@ import { useIsMobile, useIsNarrowMobile } from "@/hooks/useIsMobile";
 import { useViewportHeight } from "@/hooks/useViewportHeight";
 import { useResizablePanel } from "@/hooks/useResizablePanel";
 import { useAudio } from "@/hooks/useAudio";
-import { noteSessionNavigation } from "@/lib/session-view-prefetch";
+import { sessionViewStore } from "@/lib/session-view-store";
 import { copyText } from "@/lib/clipboard";
 import { getFileName } from "@/lib/file-paths";
 import {
@@ -34,24 +34,27 @@ import {
 import { setupPushSubscription } from "@/lib/push-client";
 import { startPageVisibilityTracking } from "@/lib/page-debug";
 import type { DebugClientSession } from "@/lib/debug-types";
-import { getInitialNavigation, linkedSessionId, withTabOpen, withoutCwdParameter } from "@/lib/initial-navigation";
-import { clearTabOpenNewSession, clearTabOpenSession, getTabOpen, setTabOpenNewSession, setTabOpenSession } from "@/lib/tab-session";
-import { mergeCatalogRow } from "./session-catalog-helpers";
-import { clearDraft, getDraft, parkedNewSessionDraftKey, rekeyDraft } from "@/lib/draft-store";
 import {
+  clearLastOpen,
+  clearTabOpenSession,
   contextForCwd,
+  getInitialNavigation,
+  getLastOpenSession,
+  getTabOpen,
+  linkedSessionId,
+  rejectMissingCwd,
+  rememberOpenSession,
+  setTabOpenNewSession,
+  withTabOpen,
+  workspaceKeyOf,
   type NewSessionContext,
   type NewSessionMove,
   type NewSessionOptions,
   type NewSessionTarget,
   type ProjectChoice,
-} from "@/lib/new-session-context";
-import {
-  clearLastOpen,
-  getLastOpenSession,
-  setLastOpenSession,
-  workspaceKeyOf,
-} from "@/lib/workspace-memory";
+} from "@/lib/browser-navigation";
+import { mergeCatalogRow } from "./session-catalog-helpers";
+import { clearDraft, getDraft, parkedNewSessionDraftKey, rekeyDraft } from "@/lib/draft-store";
 import {
   getSidebarMaxWidth,
   SIDEBAR_DEFAULT_WIDTH,
@@ -92,10 +95,8 @@ const AGENT_PANEL_WIDTH = 420;
  * address with no `?cwd=`) and the address's own `cwd` (#1879).
  */
 function forgetRequestedCwd(cwd: string, router: ReturnType<typeof useRouter>): void {
-  clearTabOpenNewSession(cwd);
-  const search = window.location.search.replace(/^\?/, "");
-  const next = withoutCwdParameter(search);
-  if (next !== search) router.replace(`${window.location.pathname}${next ? `?${next}` : ""}`, { scroll: false });
+  const nextUrl = rejectMissingCwd(cwd, window.location);
+  if (nextUrl) router.replace(nextUrl, { scroll: false });
 }
 
 export function AppShell() {
@@ -573,8 +574,7 @@ export function AppShell() {
       const projectKey = selectedSession.projectKey
         ?? activeProjectKeyRef.current
         ?? workspaceKeyOf(selectedSession);
-      setLastOpenSession(projectKey, selectedSession.id);
-      setTabOpenSession(selectedSession.id);
+      rememberOpenSession(projectKey, selectedSession.id);
       return;
     }
     if (newSessionCwd) setTabOpenNewSession(newSessionCwd);
@@ -753,7 +753,7 @@ export function AppShell() {
 
   const handleSelectSession = useCallback((session: SessionInfo, isRestore = false, entryId?: string, blockIndex?: number, options?: SelectSessionOptions) => {
     // A sidebar pick still waiting for its view yields to this one.
-    noteSessionNavigation();
+    sessionViewStore.noteNavigation();
     setSearchTarget(entryId ? { sessionId: session.id, entryId, blockIndex } : null);
     invalidateWorkspaceRestore();
     const activeDraftKey = activeNewSessionDraftKeyRef.current;
@@ -809,7 +809,7 @@ export function AppShell() {
   }, [activeCwd, invalidateWorkspaceRestore, router, isMobile, newSessionCwd, selectedSession]);
 
   const handleNewSession = useCallback((sessionId: string, cwd: string, projectKey?: string | null, options?: NewSessionOptions) => {
-    noteSessionNavigation();
+    sessionViewStore.noteNavigation();
     invalidateWorkspaceRestore();
     const draftKey = `new:${sessionId}:${cwd}`;
     // Leaving a fresh composer for another cwd parks its draft there, as a

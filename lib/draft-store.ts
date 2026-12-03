@@ -3,7 +3,7 @@ import {
   isBase64ImageWithinLimits,
 } from "./image-attachments";
 import { getBrowserStorage } from "./browser-storage";
-import type { SessionReferenceTarget } from "./session-reference-target";
+import type { SessionReferenceTarget } from "./session-reference";
 
 export interface ChatDraftImage {
   data: string;

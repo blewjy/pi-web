@@ -4,7 +4,7 @@ import { isAbsolute, resolve } from "node:path";
 import { getAgentDir, type McpServerConfig } from "@earendil-works/pi-coding-agent";
 import type { McpErrorResponse, McpRefusalReason, McpScope } from "./api-types";
 import { isMcpDisabledByOperator, MCP_DISABLE_VARIABLE } from "./builtin-extensions";
-import { getAllowedFileRoots, isExistingFilePathAllowed } from "./file-access";
+import { getAllowedFileRoots, isExistingPathWithinRoots } from "./path-authorization";
 import { readMcpServerDefinition, readMcpServerEntry } from "./mcp-config-read";
 import { findWebPasswordField } from "./mcp-transport";
 import { loadPiSdkInternals, type PiSdkInternals } from "./pi-sdk-internals";
@@ -115,7 +115,7 @@ export async function validateMcpProject(value: unknown): Promise<McpRequestProj
     return mcpEntryRefusal(400, "cwd-invalid", "cwd must be an absolute path");
   }
   const allowedRoots = await getAllowedFileRoots();
-  if (!isExistingFilePathAllowed(value, allowedRoots)) return mcpEntryRefusal(403, "cwd-denied", "Access denied");
+  if (!isExistingPathWithinRoots(value, allowedRoots)) return mcpEntryRefusal(403, "cwd-denied", "Access denied");
   const cwd = resolve(value);
   let directory = false;
   try {

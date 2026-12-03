@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
-import type { NewSessionContext, NewSessionTarget, ProjectChoice } from "@/lib/new-session-context";
+import type { NewSessionContext, NewSessionTarget, ProjectChoice } from "@/lib/browser-navigation";
 import { focusIfLost } from "@/lib/stacked-dialog";
 import { ProjectWorktreePicker, type ProjectWorktreeControl, type ProjectWorktreePickerHandle } from "./ProjectWorktreePicker";
 
@@ -96,7 +96,7 @@ export function NewSessionContextBar({
   }, []);
 
   return (
-    <div className="new-session-context">
+    <div className="browser-navigation">
       <ProjectWorktreePicker
         handleRef={pickerRef}
         layout="inline"

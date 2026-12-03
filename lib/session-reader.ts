@@ -13,7 +13,7 @@ import { getThinkingPreview, getTurnAnchors, type TurnAnchorMessage } from "./me
 import { projectIdentityKey } from "./project-identity";
 import { sessionPathKey } from "./session-path";
 import { skillExpansionToCommand } from "./slash-display";
-import { sessionReferencesAsMentions } from "./session-reference-block";
+import { sessionReferencesAsMentions } from "./session-reference";
 import { MAX_TOOL_RESULT_IMAGE_BYTES, TOOL_RESULT_IMAGE_MIMES } from "./tool-result-images";
 import { resolveProject, type ProjectInfo } from "./worktree";
 import { readSubagentRun, SUBAGENT_META_TYPE } from "./subagents";

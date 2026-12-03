@@ -11,7 +11,7 @@ const shimPath = fileURLToPath(new URL("./__fixtures__/react-hook-shim.mjs", imp
 const jiti = createJiti(import.meta.url, { tsconfigPaths: true, alias: { react: shimPath } });
 const { renderHook } = await import(pathToFileURL(shimPath).href);
 const { useAgentSession } = await jiti.import("./useAgentSession.ts");
-const { deleteSessionViewSnapshot, getSessionViewSnapshot, setSessionViewSnapshot } = await jiti.import("@/lib/session-view-cache");
+const { sessionViewStore } = await jiti.import("@/lib/session-view-store");
 
 globalThis.document ??= Object.assign(new EventTarget(), { visibilityState: "visible" });
 globalThis.window ??= new EventTarget();
@@ -107,7 +107,7 @@ function setup() {
   const cleanup = () => {
     for (const source of sources) source.close();
     mock.timers.reset();
-    deleteSessionViewSnapshot("A");
+    sessionViewStore.invalidate("A");
   };
 
   return { server, mount, texts, cleanup };
@@ -133,7 +133,7 @@ test("paging upward survives a session switch without corrupting cached entry al
 
     // Switching away preserves the paged-in window in the view cache.
     first.hook.unmount();
-    const afterFirstUnmount = getSessionViewSnapshot("A");
+    const afterFirstUnmount = sessionViewStore.open("A");
     assert.ok(afterFirstUnmount, "unmount keeps the paged-in snapshot");
     assert.deepEqual(afterFirstUnmount.entryIds, ["e1", "e2", "e3", "e4"]);
     assert.equal(afterFirstUnmount.messages.length, 4);
@@ -149,7 +149,7 @@ test("paging upward survives a session switch without corrupting cached entry al
     assert.deepEqual(second.hook.result.entryIds, ["e1", "e2", "e3", "e4"]);
     assert.equal(second.hook.result.hasEarlierMessages, false);
 
-    const afterRefresh = getSessionViewSnapshot("A");
+    const afterRefresh = sessionViewStore.open("A");
     assert.ok(afterRefresh, "background refresh keeps the snapshot");
     assert.equal(afterRefresh.messages.length, 4);
     assert.deepEqual(afterRefresh.entryIds, ["e1", "e2", "e3", "e4"]);
@@ -179,7 +179,7 @@ test("unchanged background refresh never overwrites a wider cached snapshot with
   try {
     // Seed a wider cached snapshot directly, matching a session whose wider
     // window was already saved before remounting.
-    setSessionViewSnapshot({
+    sessionViewStore.put({
       sessionId: "A",
       revision: "r:e1,e2,e3,e4",
       messages: [user("one"), assistant("two"), user("three"), assistant("four")],
@@ -195,7 +195,7 @@ test("unchanged background refresh never overwrites a wider cached snapshot with
     });
 
     mounted = await env.mount();
-    const cached = getSessionViewSnapshot("A");
+    const cached = sessionViewStore.open("A");
     assert.ok(cached);
     assert.equal(cached.messages.length, cached.entryIds.length);
     assert.deepEqual(cached.entryIds, ["e1", "e2", "e3", "e4"]);
@@ -217,14 +217,14 @@ test("a new server revision replaces the wider cached snapshot cleanly", async (
     await first.hook.result.loadContext("A", null, "e3");
     await first.flush();
     first.hook.unmount();
-    assert.equal(getSessionViewSnapshot("A")?.entryIds.length, 4);
+    assert.equal(sessionViewStore.open("A")?.entryIds.length, 4);
 
     // Server advances while the user was on another session.
     env.server.entries.push(["e5", user("five")], ["e6", assistant("six")]);
     second = await env.mount();
     assert.deepEqual(env.texts(second.hook), ["five", "six"]);
     assert.deepEqual(second.hook.result.entryIds, ["e5", "e6"]);
-    const cached = getSessionViewSnapshot("A");
+    const cached = sessionViewStore.open("A");
     assert.ok(cached);
     assert.equal(cached.messages.length, 2);
     assert.deepEqual(cached.entryIds, ["e5", "e6"]);
@@ -246,7 +246,7 @@ test("switching to another branch without a full read drops the stale snapshot o
     await first.flush();
     assert.deepEqual(first.hook.result.entryIds, ["b1", "b2"]);
     first.hook.unmount();
-    assert.equal(getSessionViewSnapshot("A"), null);
+    assert.equal(sessionViewStore.open("A"), null);
   } finally {
     first?.hook.unmount();
     env.cleanup();
@@ -270,7 +270,7 @@ test("a snapshot cached while the first read is in flight does not blank the cha
     };
     const mounting = env.mount();
     await settle();
-    setSessionViewSnapshot({
+    sessionViewStore.put({
       sessionId: "A",
       revision: "r:e1,e2,e3,e4",
       messages: [user("three"), assistant("four")],
@@ -289,7 +289,7 @@ test("a snapshot cached while the first read is in flight does not blank the cha
     await mounted.flush();
     assert.deepEqual(env.texts(mounted.hook), ["three", "four"]);
     assert.deepEqual(mounted.hook.result.entryIds, ["e3", "e4"]);
-    assert.deepEqual(getSessionViewSnapshot("A")?.entryIds, ["e3", "e4"]);
+    assert.deepEqual(sessionViewStore.open("A")?.entryIds, ["e3", "e4"]);
   } finally {
     mounted?.hook.unmount();
     env.cleanup();

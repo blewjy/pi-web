@@ -30,7 +30,7 @@ test("a linked session that is gone gets no other session in its place (#1168)",
     await t.test(label, () => {
       const urls = [];
       const context = vm.createContext({
-        noteSessionNavigation() {},
+        sessionViewStore: { noteNavigation() {} },
         ...draftStore,
         crypto: globalThis.crypto,
         URLSearchParams,
@@ -105,7 +105,7 @@ test("New restores the draft after session navigation and workspace auto-restore
       const session = { id: "remembered", cwd: rememberedCwd, projectKey: cwd };
       const response = Promise.withResolvers();
       const context = vm.createContext({
-        noteSessionNavigation() {},
+        sessionViewStore: { noteNavigation() {} },
         ...draftStore,
         crypto: globalThis.crypto,
         queueMicrotask,
@@ -217,7 +217,7 @@ test("New in another project adopts it up front and parks the composer's draft",
   ].join("\n");
   const fileTab = { id: "file:/p1/notes.md", filePath: "/p1/notes.md" };
   const context = vm.createContext({
-    noteSessionNavigation() {},
+    sessionViewStore: { noteNavigation() {} },
     ...draftStore,
     crypto: globalThis.crypto,
     URLSearchParams,
@@ -304,7 +304,7 @@ test("the composer's bar moves the fresh composer's draft and model picks instea
   const fileTab = { id: "file:/p1/notes.md", filePath: "/p1/notes.md" };
   const choices = { model: { provider: "custom", modelId: "fast" }, thinkingLevel: "high" };
   const context = vm.createContext({
-    noteSessionNavigation() {},
+    sessionViewStore: { noteNavigation() {} },
     ...draftStore,
     crypto: globalThis.crypto,
     URLSearchParams,
@@ -402,7 +402,7 @@ test("the composer's bar moves the fresh composer's draft and model picks instea
 });
 
 test("the bar of the new composer shows the bar's own move until the sidebar reports it", async () => {
-  const { contextForCwd } = await jiti.import("../lib/new-session-context.ts");
+  const { contextForCwd } = await jiti.import("../lib/browser-navigation.ts");
   const callbacks = [
     callbackBody("handleSidebarNewSessionContext", "newSessionBarFocusRef"),
     callbackBody("handlePickNewSessionContext", "pickNewSessionContextRef"),
@@ -410,7 +410,7 @@ test("the bar of the new composer shows the bar's own move until the sidebar rep
   ].join("\n");
   const starts = [];
   const context = vm.createContext({
-    noteSessionNavigation() {},
+    sessionViewStore: { noteNavigation() {} },
     Error,
     useCallback: (callback) => callback,
     newSessionMoveRef: { current: null },
@@ -478,7 +478,7 @@ test("a new session puts the caret in the fresh composer on desktop only (#1313)
   const frames = [];
   const focused = [];
   const context = vm.createContext({
-    noteSessionNavigation() {},
+    sessionViewStore: { noteNavigation() {} },
     ...draftStore,
     crypto: globalThis.crypto,
     URLSearchParams,

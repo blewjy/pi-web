@@ -1,6 +1,6 @@
 import { readFileSync, realpathSync, statSync } from "fs";
 import { relative, resolve } from "path";
-import { isPathWithinRoots } from "./path-security";
+import { isPathWithinRoots } from "./path-authorization";
 import { toSlashPath } from "./paths";
 
 export const MAX_SUBAGENT_INPUT_FILES = 8;

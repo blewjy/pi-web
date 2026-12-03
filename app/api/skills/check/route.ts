@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { SkillInstallScope } from "@/lib/api-types";
 import { checkSkillUpdates } from "@/lib/skill-updates";
 import { loadSkillsWithInstallInfo } from "@/lib/skills-service";
-import { cwdAccessRefusal } from "@/lib/file-access";
+import { cwdAccessRefusal } from "@/lib/path-authorization";
 import { errorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";

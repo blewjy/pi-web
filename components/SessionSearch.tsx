@@ -6,7 +6,7 @@ import { formatRelativeTime } from "@/lib/i18n/format";
 import { projectNameOf } from "@/lib/session-tree";
 import { sideChatHit } from "@/lib/session-search-hit";
 import type { SessionInfo } from "@/lib/types";
-import { workspaceKeyOf } from "@/lib/workspace-memory";
+import { workspaceKeyOf } from "@/lib/browser-navigation";
 import type { SessionSearchResponse } from "@/lib/session-search";
 
 export function SessionSearch({ open, query, children, selectedSessionId, onSelectSession, onSelectSideChat, sessions, archivedSessionIds, projectNames }: {

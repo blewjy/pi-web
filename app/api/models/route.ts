@@ -10,7 +10,7 @@ import {
   type ModelsData,
 } from "@/lib/models-cache";
 import { orderSelectorModels, resolveVisibleModels, selectInitialModelScope } from "@/lib/model-scope";
-import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
+import { getAllowedFileRoots, isExistingPathWithinRoots } from "@/lib/path-authorization";
 import { projectTrustReloadOptions } from "@/lib/project-trust";
 import { llamaCppExtension } from "@/lib/pi-sdk-internals";
 import { providerDisplayNames, rememberProviderModels, withDeferredProviderModels } from "@/lib/deferred-provider-models";
@@ -135,7 +135,7 @@ export async function GET(req: Request) {
     return Response.json({ error: `Not a directory: ${cwd}` }, { status: 400 });
   }
   const allowedRoots = await getAllowedFileRoots();
-  if (!isExistingFilePathAllowed(cwd, allowedRoots)) {
+  if (!isExistingPathWithinRoots(cwd, allowedRoots)) {
     return Response.json({ error: "Access denied" }, { status: 403 });
   }
 

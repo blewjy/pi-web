@@ -6,7 +6,7 @@ import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import type { SkillToggleResult } from "@/lib/api-types";
 import { loadSkillsWithInstallInfo } from "@/lib/skills-service";
 import { setDisableModelInvocation } from "@/lib/skill-frontmatter";
-import { cwdAccessRefusal, getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
+import { cwdAccessRefusal, getAllowedFileRoots, isExistingPathWithinRoots } from "@/lib/path-authorization";
 import { errorMessage } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +31,7 @@ async function getSkillEditRoots(): Promise<Set<string>> {
   const allowedRoots = new Set(await getAllowedFileRoots());
   allowedRoots.add(getAgentDir());
   // Globally installed skills live in ~/.agents/skills and are symlinked into
-  // the agent's skills dir; isExistingFilePathAllowed resolves the symlink, so
+  // the agent's skills dir; isExistingPathWithinRoots resolves the symlink, so
   // the real target sits outside getAgentDir(). Allow the global skills root
   // too (the SDK always treats ~/.agents/skills as trusted).
   const globalSkillsDir = path.join(homedir(), ".agents", "skills");
@@ -49,7 +49,7 @@ function toggleSkillFile(
   // auth.json and project files, whose top a frontmatter edit would break.
   if (path.extname(filePath).toLowerCase() !== ".md") return { status: 400, error: "Not a skill file" };
   if (!existsSync(filePath)) return { status: 404, error: "file not found" };
-  if (!isExistingFilePathAllowed(filePath, allowedRoots)) {
+  if (!isExistingPathWithinRoots(filePath, allowedRoots)) {
     return { status: 403, error: "Access denied" };
   }
   const content = readFileSync(filePath, "utf8");

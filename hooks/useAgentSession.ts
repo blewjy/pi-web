@@ -19,13 +19,7 @@ import { AgentCommandError, agentStatusUrl, EXTENSION_REPORTED_CODE, isPromptRej
 import { createSideChat, SIDE_REFUSAL_MESSAGES } from "@/lib/side-chat-client";
 import { missingCwdFromBody } from "@/lib/missing-cwd";
 import { forkFailureMessage } from "@/lib/sidebar-actions";
-import {
-  deleteSessionViewSnapshot,
-  getSessionViewSnapshot,
-  setSessionViewSnapshot,
-  snapshotCoversLoadedEntries,
-} from "@/lib/session-view-cache";
-import { sessionViewReadUrl, snapshotOfSessionRead } from "@/lib/session-view-prefetch";
+import { sessionViewReadUrl, sessionViewStore } from "@/lib/session-view-store";
 import { clearDraft, getDraft, holdStoredDraft, parkedNewSessionDraftKey, rekeyDraft, restoreDraftSubmission, setDraft, type ChatDraft } from "@/lib/draft-store";
 import { getPreferredToolPreset, setPreferredToolPreset } from "@/lib/tool-preset-preference";
 import { CONFIGURED_TOOL_PRESET, getPresetFromToolNames, getToolNamesForPreset, type ToolEntry, type ToolPreset } from "@/lib/tool-presets";
@@ -882,7 +876,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           setError(null);
           shownRevisionRef.current = null;
         }
-        deleteSessionViewSnapshot(sid);
+        sessionViewStore.invalidate(sid);
         return null;
       }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -891,18 +885,15 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       if ((lastReadContextRef.current?.seq ?? 0) < readSeq) {
         lastReadContextRef.current = { sid, seq: readSeq, messages: d.context.messages, entryIds: d.context.entryIds ?? [] };
       }
-      // Freshness check: when the window on screen has the disk's revision,
-      // keep any history the user already paged in instead of collapsing back
-      // to the fresh 50-entry window. The state hooks then only need the
-      // server's tree/leaf/stats — never a history reset.
-      const cached = getSessionViewSnapshot(sid);
       const shown = shownRevisionRef.current;
-      const revisionUnchanged = Boolean(
-        d.snapshotRevision
-        && shown?.sid === sid
-        && shown.revision === d.snapshotRevision
-        && entryIdsRef.current.length >= (d.context.entryIds ?? []).length,
-      );
+      const { revisionUnchanged } = sessionViewStore.reconcileServerRead(sid, d, {
+        revision: shown?.sid === sid ? shown.revision : null,
+        messages: messagesRef.current,
+        entryIds: entryIdsRef.current,
+        oldestEntryId: historyCursorRef.current,
+        hasMore: hasEarlierMessagesRef.current,
+        turnsBefore: earlierTurnCountRef.current,
+      });
       shownRevisionRef.current = d.snapshotRevision ? { sid, revision: d.snapshotRevision } : null;
       const persistedMessages = revisionUnchanged ? messagesRef.current : d.context.messages;
       setData(revisionUnchanged
@@ -919,26 +910,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           }
         : d);
       setActiveLeafId(d.leafId);
-      if (revisionUnchanged) {
-        // Refresh the cached snapshot with the newest leaf/tree/stats while
-        // preserving the wider loaded window.
-        setSessionViewSnapshot({
-          sessionId: sid,
-          revision: d.snapshotRevision!,
-          messages: messagesRef.current,
-          entryIds: entryIdsRef.current,
-          leafId: d.leafId,
-          oldestEntryId: historyCursorRef.current,
-          hasMore: hasEarlierMessagesRef.current,
-          turnsBefore: earlierTurnCountRef.current,
-          summaryTree: d.treeFormat === "summary" ? d.tree : cached?.summaryTree,
-          thinkingLevel: d.context.thinkingLevel,
-          model: d.context.model,
-          stats: d.stats,
-          totalActiveMs: d.totalActiveMs,
-          loadedEntryIds: entryIdsRef.current,
-        });
-      } else {
+      if (!revisionUnchanged) {
         const previous = { messages: messagesRef.current, entryIds: entryIdsRef.current };
         const next = { messages: persistedMessages, entryIds: d.context.entryIds ?? [] };
         setMessageKeyAliases((aliases) => carryMessageKeys({ ...previous, aliases }, next));
@@ -950,15 +922,13 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         setHasEarlierMessages(d.context.hasMore);
         setEarlierTurnCount(d.context.turnsBefore ?? 0);
       }
-      // Tool-preset state is independent of the view cache: it must be applied
+      // Tool-preset state is independent of the view store: it must be applied
       // on every read, cached window or not (#700).
       sessionToolsPinnedRef.current = d.toolNames !== undefined;
       setToolPresetState(d.toolNames !== undefined ? getPresetFromToolNames(d.toolNames) : CONFIGURED_TOOL_PRESET);
       setCurrentModelOverride((current) => modelSwitchPendingRef.current ? current : null);
       setCurrentThinkingOverride(null);
       setError(null);
-      const readSnapshot = revisionUnchanged ? null : snapshotOfSessionRead(sid, d);
-      if (readSnapshot) setSessionViewSnapshot(readSnapshot);
       if (d.wrapperRebuilt) {
         eventConnectionRef.current?.close("rebuilt");
         eventConnectionRef.current?.maintain(sid);
@@ -1043,17 +1013,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         // Older page: prepend so scroll position stays anchored.
         setMessages((prev) => [...d.context.messages, ...prev]);
         setEntryIds((prev) => [...d.context.entryIds, ...prev]);
-        // Record the paged-in ids in the cached view so the unmount check
-        // (`snapshotCoversLoadedEntries`) keeps the wider window instead of
-        // dropping the snapshot.
-        const addedEntryIds = d.context.entryIds ?? [];
-        const snapshot = getSessionViewSnapshot(sid);
-        if (snapshot && addedEntryIds.length > 0) {
-          setSessionViewSnapshot({
-            ...snapshot,
-            loadedEntryIds: [...addedEntryIds, ...snapshot.loadedEntryIds],
-          });
-        }
+        sessionViewStore.recordPagedEntries(sid, d.context.entryIds ?? []);
       } else {
         setMessages(d.context.messages);
         setEntryIds(d.context.entryIds ?? []);
@@ -1555,10 +1515,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   // revision is the same), so it would never drop the bubble itself.
   const dropUnconfirmedBubble = useCallback((pending: UnconfirmedSend) => {
     if (sessionHookMountedRef.current) setMessages((prev) => withoutMessage(prev, pending.bubble));
-    const snapshot = getSessionViewSnapshot(pending.sid);
-    if (snapshot?.messages.includes(pending.bubble)) {
-      setSessionViewSnapshot({ ...snapshot, messages: withoutMessage(snapshot.messages, pending.bubble) });
-    }
+    sessionViewStore.dropMessage(pending.sid, pending.bubble);
   }, []);
   const settleUnconfirmedSend = useCallback((sid: string, runId: number, readSeqBefore: number) => {
     const pending = unconfirmedSendRef.current;
@@ -1948,10 +1905,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     setEntryIds((prev) => (prev.at(-1) === anchor ? [...prev, ...added.entryIds] : prev));
     setMessages((prev) => (prev.at(-1) === anchorMessage ? [...prev, ...added.messages] : prev));
     if (leafId) appendedLeafRef.current = { base: activeLeafIdRef.current, lastEntryId: added.entryIds.at(-1)!, leafId };
-    // The cached view covers them too, or the unmount drops it (snapshotCoversLoadedEntries()).
-    // Its revision stays the old one, so coming back still reads the session.
-    const snapshot = getSessionViewSnapshot(sid);
-    if (snapshot) setSessionViewSnapshot({ ...snapshot, loadedEntryIds: [...snapshot.loadedEntryIds, ...added.entryIds] });
+    sessionViewStore.recordAppendedEntries(sid, added.entryIds);
   }, [idleMessageReadWanted, loadSession]);
   const readIdleMessagesRef = useRef(readIdleMessages);
   readIdleMessagesRef.current = readIdleMessages;
@@ -1974,7 +1928,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         endedSessionRef.current = sid;
         cancelEventStreamGrace();
         eventConnectionRef.current?.close();
-        deleteSessionViewSnapshot(sid);
+        sessionViewStore.invalidate(sid);
         onSessionEnded?.(sid);
         return;
       }
@@ -3458,7 +3412,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   useLayoutEffect(() => {
     if (!session) return;
     sessionIdRef.current = session.id;
-    const cached = getSessionViewSnapshot(session.id);
+    const cached = sessionViewStore.open(session.id);
     if (!cached) return;
     restoredFromCacheRef.current = true;
     shownRevisionRef.current = { sid: session.id, revision: cached.revision };
@@ -3523,29 +3477,22 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       const sid = sessionIdRef.current;
       const currentData = dataRef.current;
       if (sid && currentData && currentData.sessionId === sid && currentData.snapshotRevision) {
-        const existing = getSessionViewSnapshot(sid);
-        const entryIds = entryIdsRef.current;
-        const coverable = !existing || snapshotCoversLoadedEntries(existing, entryIds);
-        if (coverable) {
-          setSessionViewSnapshot({
-            sessionId: sid,
-            revision: currentData.snapshotRevision,
-            messages: messagesRef.current,
-            entryIds: entryIdsRef.current,
-            leafId: activeLeafIdRef.current,
-            oldestEntryId: historyCursorRef.current,
-            hasMore: hasEarlierMessagesRef.current,
-            turnsBefore: earlierTurnCountRef.current,
-            summaryTree: currentData.tree,
-            thinkingLevel: currentData.context.thinkingLevel,
-            model: currentData.context.model,
-            stats: currentData.stats,
-            totalActiveMs: currentData.totalActiveMs,
-            loadedEntryIds: entryIdsRef.current,
-          });
-        } else {
-          deleteSessionViewSnapshot(sid);
-        }
+        sessionViewStore.saveOutgoingView({
+          sessionId: sid,
+          revision: currentData.snapshotRevision,
+          messages: messagesRef.current,
+          entryIds: entryIdsRef.current,
+          leafId: activeLeafIdRef.current,
+          oldestEntryId: historyCursorRef.current,
+          hasMore: hasEarlierMessagesRef.current,
+          turnsBefore: earlierTurnCountRef.current,
+          summaryTree: currentData.tree,
+          thinkingLevel: currentData.context.thinkingLevel,
+          model: currentData.context.model,
+          stats: currentData.stats,
+          totalActiveMs: currentData.totalActiveMs,
+          loadedEntryIds: entryIdsRef.current,
+        });
       }
       // After the snapshot above, so the bubble of a send given back leaves it.
       releaseUnconfirmedSendRef.current();

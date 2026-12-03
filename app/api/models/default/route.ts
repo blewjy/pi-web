@@ -7,7 +7,7 @@ import {
   writeDefaultPreferences,
   type DefaultPreferencesEdit,
 } from "@/lib/default-preferences";
-import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
+import { getAllowedFileRoots, isExistingPathWithinRoots } from "@/lib/path-authorization";
 import { resolveVisibleModels } from "@/lib/model-scope";
 import { withDeferredProviderModels } from "@/lib/deferred-provider-models";
 import { invalidateModelsCache } from "@/lib/models-cache";
@@ -70,7 +70,7 @@ export async function PUT(req: Request) {
     return Response.json({ error: `Not a directory: ${cwd}` }, { status: 400 });
   }
   const allowedRoots = await getAllowedFileRoots();
-  if (!isExistingFilePathAllowed(cwd, allowedRoots)) {
+  if (!isExistingPathWithinRoots(cwd, allowedRoots)) {
     return Response.json({ error: "Access denied" }, { status: 403 });
   }
 

@@ -16,7 +16,7 @@ const jiti = createJiti(import.meta.url, {
   moduleCache: false,
 });
 const { GET, PUT, PATCH, DELETE } = await jiti.import("./route.ts");
-const { allowFileRoot } = await jiti.import("../../../../lib/file-access.ts");
+const { allowFileRoot } = await jiti.import("../../../../lib/path-authorization.ts");
 const { parseFrontmatter } = await jiti.import("../../../../lib/frontmatter.ts");
 
 after(async () => {

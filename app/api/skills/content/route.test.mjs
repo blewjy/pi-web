@@ -63,7 +63,7 @@ await symlink(join(outsideDir, "secret.md"), join(linkedDir, "escape.md"));
 await symlink(linkedDir, join(skillsDir, "linked"));
 
 const jiti = createJiti(import.meta.url, { alias: { "@": process.cwd() } });
-const { allowFileRoot, getAllowedFileRoots, isExistingFilePathAllowed } = await jiti.import("../../../../lib/file-access.ts");
+const { allowFileRoot, getAllowedFileRoots, isExistingPathWithinRoots } = await jiti.import("../../../../lib/path-authorization.ts");
 allowFileRoot(process.cwd());
 const { GET } = await jiti.import("./route.ts");
 
@@ -175,7 +175,7 @@ test("permits a symlink skill root without granting broader file access", async 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { content: "# Linked reference\n" });
   await assertError(await getContent(linkedSkillPath, { document: "escape.md" }), 403);
-  assert.equal(isExistingFilePathAllowed(linkedDir, await getAllowedFileRoots()), false);
+  assert.equal(isExistingPathWithinRoots(linkedDir, await getAllowedFileRoots()), false);
 });
 
 test("filePath must identify an exact runtime-loaded skill, even with document", async () => {

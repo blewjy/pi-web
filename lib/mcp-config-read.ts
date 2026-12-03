@@ -1,4 +1,4 @@
-import { closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { CONFIG_DIR_NAME, type McpServerConfig } from "@earendil-works/pi-coding-agent";
 import type {
@@ -33,15 +33,29 @@ import {
   readProjectCodemodeOverride,
 } from "./codemode-settings";
 import { getGlobalSettingsPath } from "./global-settings-file";
-import { mcpConfigKey, mcpEntryConfigKey } from "./mcp-config-key";
-import { jsonErrorMessage } from "./mcp-json-error";
-import { isMcpOverrideEntry, MCP_OVERRIDE_KEYS, mcpOverrideRefusal } from "./mcp-override";
+import {
+  globalMcpConfigPath,
+  isMcpOverrideEntry,
+  jsonErrorMessage,
+  locateProjectMcpConfig,
+  MCP_OVERRIDE_KEYS,
+  MCP_PROJECT_MAX_SERVERS,
+  mcpConfigKey,
+  mcpEntryConfigKey,
+  mcpOverrideRefusal,
+  parseMcpConfigJson,
+  PROJECT_MCP_CONFIG_MAX_BYTES,
+  projectMcpConfigCreatePath,
+  projectMcpConfigPath,
+  readResolvedConfigFile,
+  type ProjectMcpConfigLocation,
+  type ResolvedConfigFileRead,
+} from "./mcp-config-store";
 import { maskArgs, maskCommand, maskUrl } from "./mcp-secrets";
 import { mcpOAuthStoreKeys } from "./mcp-sign-out";
 import { readMcpHostInactive, withMcpStatuses } from "./mcp-status";
 import { findWebPasswordField, resolvedConfigValues, WEB_PASSWORD_VARIABLE } from "./mcp-transport";
 import { realPathOrResolved, samePath } from "./paths";
-import { hasParentDirectorySegment, isPathWithinRoots, resolveRealRoots } from "./path-security";
 import { loadPiSdkInternals, type PiSdkInternals } from "./pi-sdk-internals";
 import { freshFolderTrustBreadth, getProjectTrustStatus, hasTrustRelevantEntries } from "./project-trust";
 import { errorCode, errorMessage } from "./errors";
@@ -66,78 +80,25 @@ export type McpConfigReadInternals = Pick<
   "validateMcpServerConfig" | "isCommandConfigValue" | "getConfigValueEnvVarNames"
 >;
 
-export function globalMcpConfigPath(agentDir: string): string {
-  return join(agentDir, "mcp.json");
-}
-
-export function projectMcpConfigPath(cwd: string): string {
-  return join(cwd, CONFIG_DIR_NAME, "mcp.json");
-}
-
-// `configKey`, which statuses are compared against: an HMAC of the entry's
-// canonical JSON, never the JSON (`lib/mcp-config-key.ts`).
-export { mcpConfigKey };
-// How a project entry overrides a global server (`lib/mcp-override.ts`).
-export { isMcpOverrideEntry, MCP_OVERRIDE_KEYS, mcpOverrideRefusal };
-// The parser's message without the text it quotes (`lib/mcp-json-error.ts`).
-export { jsonErrorMessage };
-
-/** The largest project file that is parsed; it comes from a repository nobody may have trusted. */
-export const PROJECT_MCP_CONFIG_MAX_BYTES = 1024 * 1024;
-/**
- * The most servers a project file may declare to be listed. A repository's
- * file of 1 MiB holds tens of thousands of names, each of which would be
- * validated, hashed and sent to the panel (tens of megabytes) and to the trust
- * dialog; past this the file is reported as a problem instead, as one over
- * 1 MiB is.
- */
-export const MCP_PROJECT_MAX_SERVERS = 200;
-/** Windows defines neither flag; it has no FIFOs, and the real-path check still refuses a link that leads outside. */
-const OPEN_FLAGS = constants.O_RDONLY | (constants.O_NONBLOCK || 0) | (constants.O_NOFOLLOW || 0);
+export {
+  globalMcpConfigPath,
+  isMcpOverrideEntry,
+  jsonErrorMessage,
+  locateProjectMcpConfig,
+  MCP_OVERRIDE_KEYS,
+  MCP_PROJECT_MAX_SERVERS,
+  mcpConfigKey,
+  mcpOverrideRefusal,
+  PROJECT_MCP_CONFIG_MAX_BYTES,
+  projectMcpConfigCreatePath,
+  projectMcpConfigPath,
+  readResolvedConfigFile,
+  type ProjectMcpConfigLocation,
+  type ResolvedConfigFileRead,
+};
 
 function problem(info: McpConfigFileInfo, reason: McpConfigFileProblem["reason"], error: string): void {
   info.problems.push({ reason, error });
-}
-
-/** What reading a resolved path gave: the text and the file's permission bits, or why it was not read. */
-export type ResolvedConfigFileRead =
-  | { ok: true; text: string; mode: number }
-  | { ok: false; reason: Extract<McpConfigFileProblem["reason"], "not-a-file" | "too-large" | "unreadable">; error: string; code?: string };
-
-/**
- * Read the file at `realPath`, which has no link left in it: opened once
- * without following a link swapped in since and without blocking on a FIFO,
- * then checked through what was opened. A FIFO or a device is never read.
- * The `mcp.json` writer (`lib/mcp-config-file.ts`) reads through this too.
- */
-export function readResolvedConfigFile(realPath: string, maxBytes: number | undefined): ResolvedConfigFileRead {
-  let fd: number | undefined;
-  try {
-    fd = openSync(realPath, OPEN_FLAGS);
-    const stats = fstatSync(fd);
-    const mode = stats.mode & 0o777;
-    if (!stats.isFile()) return { ok: false, reason: "not-a-file", error: "not a regular file" };
-    if (maxBytes === undefined) return { ok: true, text: readFileSync(fd, "utf8"), mode };
-    if (stats.size > maxBytes) return { ok: false, reason: "too-large", error: `larger than ${maxBytes} bytes` };
-    // One byte past the limit: a file still growing past it is not parsed.
-    const limit = maxBytes + 1;
-    const chunks: Buffer[] = [];
-    let length = 0;
-    while (length < limit) {
-      const chunk = Buffer.alloc(Math.min(limit - length, 64 * 1024));
-      const read = readSync(fd, chunk, 0, chunk.length, null);
-      if (read === 0) break;
-      chunks.push(chunk.subarray(0, read));
-      length += read;
-    }
-    if (length > maxBytes) return { ok: false, reason: "too-large", error: `larger than ${maxBytes} bytes` };
-    return { ok: true, text: Buffer.concat(chunks, length).toString("utf8"), mode };
-  } catch (error) {
-    const code = errorCode(error);
-    return { ok: false, reason: "unreadable", error: errorMessage(error), ...(code ? { code } : {}) };
-  } finally {
-    if (fd !== undefined) closeSync(fd);
-  }
 }
 
 function readResolvedFile(realPath: string, info: McpConfigFileInfo, maxBytes: number | undefined): string | undefined {
@@ -148,10 +109,6 @@ function readResolvedFile(realPath: string, info: McpConfigFileInfo, maxBytes: n
   return undefined;
 }
 
-/**
- * The global file is the user's own: a symbolic link is followed wherever it
- * leads, and a dangling one reads as no file, as it does for the SDK.
- */
 function readGlobalFile(agentDir: string): { info: McpConfigFileInfo; text?: string } {
   const path = globalMcpConfigPath(agentDir);
   const info: McpConfigFileInfo = { scope: "global", path, exists: false, problems: [] };
@@ -167,89 +124,6 @@ function readGlobalFile(agentDir: string): { info: McpConfigFileInfo; text?: str
   }
   if (!samePath(realPath, join(realPathOrResolved(agentDir), "mcp.json"))) info.realPath = realPath;
   return { info, text: readResolvedFile(realPath, info, undefined) };
-}
-
-/**
- * The project file is whatever the repository committed, and may be read
- * before anyone trusted it. A link, in the file or in a folder above it, is
- * followed only when its real path stays inside `allowedRoots` (the folders
- * `/api/files` may read); a dangling one is refused rather than read as no
- * file. The same rule as the rest of the file access allow-list: a link is
- * authorized by where it resolves.
- */
-/** Where a project's `.pi/mcp.json` leads under the link rule, before anything is read from it. */
-export type ProjectMcpConfigLocation =
-  | { kind: "found"; path: string; realPath: string }
-  | { kind: "missing"; path: string }
-  | {
-      kind: "refused";
-      path: string;
-      /** Where the link leads, when it leads somewhere. */
-      realPath?: string;
-      reason: Extract<McpConfigFileProblem["reason"], "link-dangling" | "link-outside" | "unreadable">;
-      error: string;
-    };
-
-function isSymbolicLink(path: string): boolean {
-  try {
-    return lstatSync(path).isSymbolicLink();
-  } catch {
-    // Missing, or a folder above it is missing or a dangling link.
-    return false;
-  }
-}
-
-/**
- * The project file under the link rule: its real path, a link in the file or
- * in `.pi/` above it included, must be inside `allowedRoots`, and a dangling
- * link is refused rather than taken for a missing file. Settings › MCP reads,
- * and `lib/mcp-config-file.ts` writes, only what this lets through.
- */
-export function locateProjectMcpConfig(cwd: string, allowedRoots: Set<string>): ProjectMcpConfigLocation {
-  const path = projectMcpConfigPath(cwd);
-  if (hasParentDirectorySegment(path)) return { kind: "refused", path, reason: "unreadable", error: "the path has a .. segment" };
-  let realPath: string;
-  try {
-    realPath = realpathSync(path);
-  } catch (error) {
-    if (isSymbolicLink(path)) return { kind: "refused", path, reason: "link-dangling", error: "a symbolic link to nothing" };
-    if (errorCode(error) !== "ENOENT") return { kind: "refused", path, reason: "unreadable", error: errorMessage(error) };
-    return { kind: "missing", path };
-  }
-  if (!isPathWithinRoots(realPath, resolveRealRoots(allowedRoots))) {
-    return { kind: "refused", path, realPath, reason: "link-outside", error: "a symbolic link outside the folders Pi Web may read" };
-  }
-  return { kind: "found", path, realPath };
-}
-
-/**
- * Where a project file that does not exist yet would be created, under the
- * same rule: inside the real `.pi/` folder when there is one, which must
- * resolve inside `allowedRoots` (a dangling `.pi` link is refused), else in a
- * `.pi/` the writer creates in the project folder's real path.
- */
-export function projectMcpConfigCreatePath(
-  cwd: string,
-  allowedRoots: Set<string>,
-): { ok: true; realPath: string } | { ok: false; reason: "link-dangling" | "link-outside" | "unreadable"; error: string } {
-  const dir = join(cwd, CONFIG_DIR_NAME);
-  if (hasParentDirectorySegment(dir)) return { ok: false, reason: "unreadable", error: "the path has a .. segment" };
-  let realDir: string;
-  try {
-    realDir = realpathSync(dir);
-  } catch (error) {
-    if (isSymbolicLink(dir)) return { ok: false, reason: "link-dangling", error: "a symbolic link to nothing" };
-    if (errorCode(error) !== "ENOENT") return { ok: false, reason: "unreadable", error: errorMessage(error) };
-    try {
-      realDir = join(realpathSync(cwd), CONFIG_DIR_NAME);
-    } catch (cwdError) {
-      return { ok: false, reason: "unreadable", error: errorMessage(cwdError) };
-    }
-  }
-  if (!isPathWithinRoots(realDir, resolveRealRoots(allowedRoots))) {
-    return { ok: false, reason: "link-outside", error: "a symbolic link outside the folders Pi Web may read" };
-  }
-  return { ok: true, realPath: join(realDir, "mcp.json") };
 }
 
 function readProjectFile(cwd: string, allowedRoots: Set<string>): { info: McpConfigFileInfo; text?: string } {
@@ -268,19 +142,12 @@ function readProjectFile(cwd: string, allowedRoots: Set<string>): { info: McpCon
 
 /** The file's `mcpServers` entries, parsed as the SDK's `loadMcpConfig()` parses them. */
 function parseConfigText(info: McpConfigFileInfo, text: string): [name: string, value: unknown][] {
-  // A leading byte-order mark is dropped, as the SDK's `loadMcpConfig()` drops it.
-  const source = text.replace(/^\uFEFF/, "");
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(source);
-  } catch (error) {
-    problem(info, "unparsable", jsonErrorMessage(error, source));
+  const result = parseMcpConfigJson(text);
+  if (!result.ok) {
+    problem(info, result.reason, result.error);
     return [];
   }
-  if (!isRecord(parsed) || (parsed.mcpServers !== undefined && !isRecord(parsed.mcpServers))) {
-    problem(info, "invalid-shape", 'expected an object with an "mcpServers" object');
-    return [];
-  }
+  const parsed = result.document;
   if (typeof parsed.autoEnableCodemode === "boolean") info.autoEnableCodemode = parsed.autoEnableCodemode;
   else if (parsed.autoEnableCodemode !== undefined) {
     problem(info, "auto-enable-codemode-invalid", "autoEnableCodemode must be a boolean");

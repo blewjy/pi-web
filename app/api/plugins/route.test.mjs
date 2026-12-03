@@ -15,7 +15,7 @@ await mkdir(cwd);
 await writeFile(join(agentDir, "extensions", "rtk.ts"), "export default () => {};\n");
 
 const jiti = createJiti(import.meta.url, { alias: { "@": process.cwd() } });
-const { allowFileRoot } = await jiti.import("../../../lib/file-access.ts");
+const { allowFileRoot } = await jiti.import("../../../lib/path-authorization.ts");
 const { GET, POST } = await jiti.import("./route.ts");
 allowFileRoot(cwd);
 

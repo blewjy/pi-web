@@ -3,9 +3,12 @@ import fs from "fs";
 import path from "path";
 import {
   getAllowedFileRoots,
-  isExistingFilePathAllowed,
-  isFilePathAllowed,
-} from "@/lib/file-access";
+  hasParentDirectorySegment,
+  hasWindowsStreamSegment,
+  isExistingPathWithinRoots,
+  isPathWithinRoots,
+  resolveRealRoots,
+} from "@/lib/path-authorization";
 import {
   IMAGE_PREVIEW_MAX_BYTES,
   getAudioMime,
@@ -25,12 +28,6 @@ import {
 } from "@/lib/file-upload";
 import { parseFormDataWithinLimit, RequestBodyTooLargeError } from "@/lib/bounded-form-data";
 import { filePathFromApiSegments } from "@/lib/paths";
-import {
-  hasParentDirectorySegment,
-  hasWindowsStreamSegment,
-  isPathWithinRoots,
-  resolveRealRoots,
-} from "@/lib/path-security";
 import { readTextPreviewChunk } from "@/lib/text-preview";
 import { contentDisposition } from "@/lib/content-disposition";
 import { frameAncestorsDirective } from "@/lib/frame-ancestors";
@@ -376,7 +373,7 @@ export async function GET(
     const sessionId = request.nextUrl.searchParams.get("sessionId");
 
     const allowedRoots = await getAllowedFileRoots();
-    const allowedByRoot = isFilePathAllowed(filePath, allowedRoots);
+    const allowedByRoot = isPathWithinRoots(filePath, allowedRoots);
     const allowedBySessionReference =
       !allowedByRoot &&
       await isFilePathReferencedBySession(filePath, sessionId);
@@ -393,7 +390,7 @@ export async function GET(
 
     if (
       !allowedBySessionReference
-      && !isExistingFilePathAllowed(filePath, allowedRoots)
+      && !isExistingPathWithinRoots(filePath, allowedRoots)
     ) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }

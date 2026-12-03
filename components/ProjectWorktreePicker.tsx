@@ -10,7 +10,7 @@ import {
   type ProjectChoice,
   type ProjectWorktreeContext,
   type WorktreeChoice,
-} from "@/lib/new-session-context";
+} from "@/lib/browser-navigation";
 import { projectNameOf } from "@/lib/session-tree";
 import { ActivitySummary } from "./SessionTree";
 import { SidebarMenu, type SidebarMenuAnchor, type SidebarMenuItem } from "./SidebarMenu";

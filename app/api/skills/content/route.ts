@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
-import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
-import { isExistingPathWithinRoots } from "@/lib/path-security";
+import { isExistingPathAllowed, isExistingPathWithinRoots } from "@/lib/path-authorization";
 import { readRegularFileText } from "@/lib/regular-file";
 import { loadSkillsWithInstallInfo } from "@/lib/skills-service";
 import { errorMessage } from "@/lib/errors";
@@ -27,8 +26,7 @@ export async function GET(req: Request) {
   if (!filePath) return NextResponse.json({ error: "filePath required" }, { status: 400 });
 
   try {
-    const allowedRoots = await getAllowedFileRoots();
-    if (!isExistingFilePathAllowed(cwd, allowedRoots)) {
+    if (!await isExistingPathAllowed(cwd)) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
 

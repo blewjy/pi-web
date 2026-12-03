@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, realpath, realpathSync } from "fs"
 import { access, lstat } from "fs/promises";
 import { basename, dirname, join, resolve } from "path";
 import { promisify } from "util";
-import { allowFileRoot } from "./allowed-roots";
+import { allowFileRoot } from "./path-authorization";
 import { projectGitEnvironment } from "./git-environment";
 import { samePath, toNativePath } from "./paths";
 import { errorMessage } from "./errors";

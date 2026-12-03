@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isAbsolute } from "path";
-import { allowFileRoot } from "@/lib/file-access";
+import { allowFileRoot } from "@/lib/path-authorization";
 import { getRpcSession } from "@/lib/rpc-manager";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { sideChatNameFromText } from "@/lib/session-family";

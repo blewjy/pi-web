@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { existsSync } from "fs";
 import { addWorktree, findCurrentWorktreePath, listWorktrees, removeWorktree, resolveProject, WorktreeBranchInUseError, worktreeRemovalRequiresForce } from "@/lib/worktree";
-import { allowFileRoot, getAllowedFileRoots, isExistingFilePathAllowed, isFilePathAllowed } from "@/lib/file-access";
+import { allowFileRoot, getAllowedFileRoots, isExistingPathWithinRoots, isPathWithinRoots } from "@/lib/path-authorization";
 import { projectIdentityKey } from "@/lib/project-identity";
 import { errorMessage } from "@/lib/errors";
 import { cwdMissingBody } from "@/lib/missing-cwd";
@@ -10,7 +10,7 @@ import { cwdMissingBody } from "@/lib/missing-cwd";
  *  allowed dirs may be inspected or mutated through this endpoint. */
 async function checkCwdAllowed(cwd: string): Promise<NextResponse | null> {
   const allowedRoots = await getAllowedFileRoots();
-  if (!isFilePathAllowed(cwd, allowedRoots) || !isExistingFilePathAllowed(cwd, allowedRoots)) {
+  if (!isPathWithinRoots(cwd, allowedRoots) || !isExistingPathWithinRoots(cwd, allowedRoots)) {
     return NextResponse.json({ error: "Access denied" }, { status: 403 });
   }
   return null;
@@ -26,7 +26,7 @@ export async function GET(req: Request) {
     // A removed worktree's folder is gone, so the existing-path check below
     // would refuse it as outside the roots: answer the typed refusal instead,
     // for a path the roots allow by name, so a new session leaves it (#1875).
-    if (!existsSync(cwd) && isFilePathAllowed(cwd, await getAllowedFileRoots())) {
+    if (!existsSync(cwd) && isPathWithinRoots(cwd, await getAllowedFileRoots())) {
       return NextResponse.json(cwdMissingBody(cwd), { status: 400 });
     }
     const denied = await checkCwdAllowed(cwd);

@@ -15,7 +15,7 @@ import { getFinalAnswerViews, type FinalAnswerViews } from "@/lib/turn-views";
 import { formatTurnDuration, getTurnDurationMs } from "@/lib/turn-duration";
 import { collectDroppedItems, dropMentionText, MAX_UPLOAD_TOTAL_BYTES, splitDroppedItems, summarizeNames, uploadFiles, uploadTotalBytes, type DroppedItem } from "@/lib/file-upload-client";
 import { formatImageBytes } from "@/lib/model-image-limits";
-import type { SessionReferenceTarget } from "@/lib/session-reference-target";
+import type { SessionReferenceTarget } from "@/lib/session-reference";
 import { MessageView } from "./MessageView";
 import { MarkdownBody } from "./MarkdownBody";
 import { ChatInput, getUserMessageDraftImages, getUserMessageText, type ChatInputHandle } from "./ChatInput";

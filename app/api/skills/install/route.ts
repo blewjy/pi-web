@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { stripAnsi } from "@/lib/ansi";
 import { runNpx } from "@/lib/npx";
-import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
+import { getAllowedFileRoots, isExistingPathWithinRoots } from "@/lib/path-authorization";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { getProjectTrustStatus } from "@/lib/project-trust";
 
@@ -25,7 +25,7 @@ export async function POST(req: Request) {
     if (!isGlobal) {
       if (!cwd) return NextResponse.json({ error: "cwd required for project install" }, { status: 400 });
       const allowedRoots = await getAllowedFileRoots();
-      if (!isExistingFilePathAllowed(cwd, allowedRoots)) {
+      if (!isExistingPathWithinRoots(cwd, allowedRoots)) {
         return NextResponse.json({ error: "Access denied" }, { status: 403 });
       }
       if (!getProjectTrustStatus(cwd, getAgentDir()).trusted) {

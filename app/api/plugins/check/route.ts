@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { PluginScope } from "@/lib/api-types";
-import { cwdAccessRefusal } from "@/lib/file-access";
+import { cwdAccessRefusal } from "@/lib/path-authorization";
 import { checkPluginUpdates } from "@/lib/plugin-updates";
 import { errorMessage } from "@/lib/errors";
 

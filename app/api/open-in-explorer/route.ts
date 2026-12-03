@@ -1,7 +1,7 @@
 import { stat } from "fs/promises";
 import { resolve } from "path";
 import { NextResponse } from "next/server";
-import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
+import { getAllowedFileRoots, isExistingPathWithinRoots } from "@/lib/path-authorization";
 import { fileManagerPlatform, isFileManagerSupported, isLoopbackHost, launchFileManager } from "@/lib/open-in-file-manager";
 import { errorMessage } from "@/lib/errors";
 
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
     // Authorize before touching the path, so a location outside the allowed
     // roots answers 403 whether or not it exists.
     const roots = await getAllowedFileRoots();
-    if (!isExistingFilePathAllowed(target, roots)) {
+    if (!isExistingPathWithinRoots(target, roots)) {
       return NextResponse.json({ error: "access-denied" }, { status: 403 });
     }
     const isDirectory = (await stat(target)).isDirectory();

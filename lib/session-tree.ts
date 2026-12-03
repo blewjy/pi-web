@@ -24,7 +24,8 @@
 import { getSessionFamily, listSessionFamilies, type SessionFamily } from "./session-family";
 import { storedProjectName, type ProjectMovePosition, type SessionUiFamilyState, type SessionUiState } from "./session-ui-state-shared";
 import type { SessionInfo } from "./types";
-import { workspaceKeyOf } from "./workspace-memory";
+import { projectNameOf, workspaceKeyOf } from "./browser-navigation";
+export { projectNameOf };
 
 export type SidebarLayout = "desktop" | "mobile";
 /** Families grouped by project (the default), or one list across projects, newest first. */
@@ -203,15 +204,6 @@ export function isFamilyArchived(family: SessionFamily, state: SessionUiState, r
 export function isFamilyPinned(family: SessionFamily, state: SessionUiState, runningIds: ReadonlySet<string>): boolean {
   return finiteNumber(familyEntry(state, family.root.id)?.pinnedAt) !== null
     && !isFamilyArchived(family, state, runningIds);
-}
-
-/** Last path segment of a project root, for "/" and "\\" paths alike. */
-export function projectNameOf(root: string): string {
-  const trimmed = root.replace(/[\\/]+$/, "");
-  // "/" (or "\\", "//") is a filesystem root: show it as is.
-  if (!trimmed) return root.charAt(0);
-  const separator = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
-  return trimmed.slice(separator + 1);
 }
 
 /** Explicit choice wins; by default the current and pinned projects are open. */

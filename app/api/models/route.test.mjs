@@ -52,7 +52,7 @@ await initRepo("repo");
 
 const jiti = createJiti(import.meta.url, { alias: { "@": process.cwd() } });
 delete globalThis.__piWebProviderModelCatalog;
-const { allowFileRoot } = await jiti.import("../../../lib/file-access.ts");
+const { allowFileRoot } = await jiti.import("../../../lib/path-authorization.ts");
 const { invalidateModelsCache } = await jiti.import("../../../lib/models-cache.ts");
 const { GET } = await jiti.import("./route.ts");
 // The repo of the removed worktree below is a project some session named, which is what
