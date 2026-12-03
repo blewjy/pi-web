@@ -1109,6 +1109,36 @@ export function locateSessionRow(
   return { rowKey: `session:group:${family.root.id}`, projectKey, unfoldPinned: false, unfoldGroup, unfoldRecent: null };
 }
 
+/**
+ * Next (`direction: 1`) or previous (`direction: -1`) visible session in `rows`,
+ * without wrapping. When `activeSessionId` is provided (e.g. a rapid keyboard
+ * step still waiting to commit), it takes precedence over `row.status.selected`.
+ * If no session is selected in the visible rows, stepping down picks the first
+ * visible session and stepping up picks the last.
+ */
+export function adjacentVisibleSession(
+  rows: readonly SidebarRow[],
+  direction: 1 | -1,
+  activeSessionId?: string | null,
+): SessionInfo | null {
+  const sessions: Array<{ session: SessionInfo; selected: boolean }> = [];
+  for (const row of rows) {
+    if (row.kind !== "session") continue;
+    const selected = activeSessionId
+      ? row.family.root.id === activeSessionId
+      : row.status.selected;
+    sessions.push({ session: row.family.root, selected });
+  }
+  if (sessions.length === 0) return null;
+  const currentIndex = sessions.findIndex((item) => item.selected);
+  if (currentIndex === -1) {
+    return direction === 1 ? sessions[0].session : sessions[sessions.length - 1].session;
+  }
+  const nextIndex = currentIndex + direction;
+  if (nextIndex < 0 || nextIndex >= sessions.length) return null;
+  return sessions[nextIndex].session;
+}
+
 /** A reveal request is dropped once its row has missed this many rows updates, or this long after it was made. */
 export const REVEAL_MAX_MISSES = 3;
 export const REVEAL_EXPIRY_MS = 3000;

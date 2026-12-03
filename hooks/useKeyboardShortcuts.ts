@@ -61,6 +61,24 @@ export function isNewSessionShortcut(event: {
   return event.key === "Dead" && event.code === "KeyN";
 }
 
+/**
+ * Whether a keydown is Cmd+J (next session, `1`) or Cmd+K
+ * (previous session, `-1`). Returns `null` otherwise.
+ */
+export function sessionStepDirection(event: {
+  key: string;
+  metaKey: boolean;
+  shiftKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+}): 1 | -1 | null {
+  if (!event.metaKey || event.shiftKey || event.ctrlKey || event.altKey) return null;
+  const key = event.key.toLowerCase();
+  if (key === "j") return 1;
+  if (key === "k") return -1;
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // Hook: global keyboard shortcuts
 // ---------------------------------------------------------------------------
@@ -70,6 +88,8 @@ interface UseGlobalKeyboardShortcutsOptions {
   onNewSession?: (cwd: string) => void;
   /** The currently selected project directory (sidebar cwd). */
   activeCwd?: string | null;
+  /** Called when Cmd+J (`1`) or Cmd+K (`-1`) is pressed. */
+  onStepSession?: (direction: 1 | -1) => void;
 }
 
 /**
@@ -79,6 +99,8 @@ interface UseGlobalKeyboardShortcutsOptions {
  *   Esc          – stop the running agent (via module-level abort handler)
  *   Ctrl+Alt+N   – create a new session in the active project directory
  *                  (see `isNewSessionShortcut()` for macOS and AltGr)
+ *   Cmd+J        – select the next visible session in the sidebar
+ *   Cmd+K        – select the previous visible session in the sidebar
  *
  * Note: Esc inside <textarea> or <input> is deliberately NOT handled here.
  * ChatInput manages its own Esc logic (closing slash / @ file menus, stopping
@@ -89,13 +111,23 @@ interface UseGlobalKeyboardShortcutsOptions {
 export function useGlobalKeyboardShortcuts(
   options: UseGlobalKeyboardShortcutsOptions,
 ): void {
-  const { onNewSession, activeCwd } = options;
+  const { onNewSession, activeCwd, onStepSession } = options;
 
   useEffect(() => {
     const handler = (e: KeyboardEvent): void => {
       // ---- Esc: stop agent ----
       if (e.key === "Escape") {
         handleGlobalEscape(e);
+        return;
+      }
+
+      // ---- Cmd+J / Cmd+K: next / previous session ----
+      const step = sessionStepDirection(e);
+      if (step !== null) {
+        if (!onStepSession || e.defaultPrevented) return;
+        if (document.querySelector("[aria-modal='true']")) return;
+        e.preventDefault();
+        onStepSession(step);
         return;
       }
 
@@ -109,5 +141,5 @@ export function useGlobalKeyboardShortcuts(
 
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [activeCwd, onNewSession]);
+  }, [activeCwd, onNewSession, onStepSession]);
 }

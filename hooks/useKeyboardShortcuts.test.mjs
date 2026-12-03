@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { handleGlobalEscape, isNewSessionShortcut, registerAbortHandler } from "./useKeyboardShortcuts.ts";
+import { handleGlobalEscape, isNewSessionShortcut, registerAbortHandler, sessionStepDirection } from "./useKeyboardShortcuts.ts";
 
 function keydown(key, { tagName = "BUTTON", defaultPrevented = false } = {}) {
   return {
@@ -90,4 +90,23 @@ test("a KeyboardEvent without a code still matches by key", () => {
   assert.equal(isNewSessionShortcut({ key: "Dead", code: null, ctrlKey: true, altKey: true }), false);
   assert.equal(shortcut({ key: "n", code: "" }), true);
   assert.equal(shortcut({ key: "Dead", code: "" }), false);
+});
+
+function stepEvent({ key = "j", metaKey = true, shiftKey = false, ctrlKey = false, altKey = false } = {}) {
+  return sessionStepDirection({ key, metaKey, shiftKey, ctrlKey, altKey });
+}
+
+test("Cmd+J steps down (1) and Cmd+K steps up (-1)", () => {
+  assert.equal(stepEvent({ key: "j" }), 1);
+  assert.equal(stepEvent({ key: "J" }), 1);
+  assert.equal(stepEvent({ key: "k" }), -1);
+  assert.equal(stepEvent({ key: "K" }), -1);
+});
+
+test("session step requires Cmd alone without Shift, Ctrl or Alt", () => {
+  assert.equal(stepEvent({ metaKey: false }), null);
+  assert.equal(stepEvent({ shiftKey: true }), null);
+  assert.equal(stepEvent({ ctrlKey: true }), null);
+  assert.equal(stepEvent({ altKey: true }), null);
+  assert.equal(stepEvent({ key: "h" }), null);
 });

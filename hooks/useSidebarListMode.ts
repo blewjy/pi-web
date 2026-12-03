@@ -2,11 +2,11 @@ import { createStoredChoice } from "./useStoredChoice";
 import type { SidebarListMode } from "@/lib/session-tree";
 
 export const SIDEBAR_LIST_MODE_STORAGE_KEY = "pi-web:sidebar-list-mode";
-export const SIDEBAR_LIST_MODE_DEFAULT: SidebarListMode = "projects";
+export const SIDEBAR_LIST_MODE_DEFAULT: SidebarListMode = "recent";
 
 const mode = createStoredChoice<SidebarListMode>(
   SIDEBAR_LIST_MODE_STORAGE_KEY,
-  (raw) => (raw === "recent" ? "recent" : SIDEBAR_LIST_MODE_DEFAULT),
+  (raw) => (raw === "projects" ? "projects" : SIDEBAR_LIST_MODE_DEFAULT),
   SIDEBAR_LIST_MODE_DEFAULT,
 );
 

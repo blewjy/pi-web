@@ -183,13 +183,13 @@ export function savePinnedCollapsed(
   }
 }
 
-/** The session list's mode: by project unless the browser saved the recent list. */
+/** The session list's mode: recent (by date) unless the browser saved by project. */
 export function loadListMode(storage: StorageLike | null = getBrowserStorage()): SidebarListMode {
-  if (!storage) return "projects";
+  if (!storage) return "recent";
   try {
-    return storage.getItem(LIST_MODE_STORAGE_KEY) === "recent" ? "recent" : "projects";
+    return storage.getItem(LIST_MODE_STORAGE_KEY) === "projects" ? "projects" : "recent";
   } catch {
-    return "projects";
+    return "recent";
   }
 }
 

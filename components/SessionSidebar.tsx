@@ -11,6 +11,7 @@ import { getRecentProjects } from "@/lib/project-groups";
 import { workspaceKeyOf } from "@/lib/browser-navigation";
 import {
   adjacentProjectMove,
+  adjacentVisibleSession,
   archivedFamilyIds,
   buildArchiveRows,
   buildSessionTree,
@@ -157,6 +158,8 @@ function sessionListUrl(summary: boolean, force: boolean): string {
 export interface SelectSessionOptions {
   /** Leave a phone's drawer open: the sidebar has more to show (a fork's revealed row and its toast). */
   keepSidebarOpen?: boolean;
+  /** Focus the chat composer after switching (keyboard session navigation). */
+  focusComposer?: boolean;
 }
 
 interface Props {
@@ -209,6 +212,8 @@ export interface SessionSidebarControl {
   startNewSessionIn(target: NewSessionTarget): void;
   /** The header "+" (Ctrl+Alt+N too): false when the sidebar has no folder to start in. */
   startNewSession(): boolean;
+  /** Step to the next (`1`) or previous (`-1`) visible session without wrapping (Cmd+J / K). */
+  stepSession(direction: 1 | -1): boolean;
   /**
    * Opens the folder picker; the validated folder goes to `onPicked`, which
    * decides whether to start there. Focus goes back to `returnFocusTo` when
@@ -1337,10 +1342,16 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
   };
 
   const startNewSessionRef = useRef<() => boolean>(() => false);
+  const stepSessionRef = useRef<(direction: 1 | -1) => boolean>(() => false);
+  const pendingStepSessionIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    pendingStepSessionIdRef.current = null;
+  }, [selectedSessionId]);
 
   useImperativeHandle(controlRef, () => ({
     startNewSessionIn: (target) => startNewSessionInRef.current(target),
     startNewSession: () => startNewSessionRef.current(),
+    stepSession: (direction) => stepSessionRef.current(direction),
     openSession: (sessionId) => openSessionRef.current(sessionId),
     openFolderForNewSession: (onPicked, returnFocusTo) => {
       folderPickRef.current = onPicked;
@@ -1426,6 +1437,13 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
     listMode,
     recent: recentList,
   }), [allSessions, uiState, runningSessionIds, awaitingInputSessionIds, unreadSessionIds, selectedSessionId, currentProject, shownGroupExpansion, moreShown, pinnedCollapsed, listMode, recentList]);
+  stepSessionRef.current = (direction) => {
+    const target = adjacentVisibleSession(model.rows, direction, pendingStepSessionIdRef.current);
+    if (!target) return false;
+    pendingStepSessionIdRef.current = target.id;
+    handleSelectSessionFromList(target, undefined, undefined, { focusComposer: true });
+    return true;
+  };
   // Built while the archive view is rendered, its way out included: it
   // leaves as it was, not empty.
   const archiveMounted = archiveMotion.archiveMounted;

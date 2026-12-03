@@ -47,11 +47,15 @@ try {
       assert.equal(await page.locator("html").evaluate((root) => getComputedStyle(root).colorScheme), DARK_THEMES.includes(theme) ? "dark" : "light");
     };
     await openSettings();
+    const trigger = page.getByRole("button", { name: "Appearance", exact: true });
+    const selectTheme = async (label) => {
+      await trigger.click();
+      await page.getByRole("option", { name: label, exact: true }).click();
+    };
     for (const [index, theme] of themes.entries()) {
-      const radio = page.getByRole("radio", { name: labels[index], exact: true });
-      await radio.locator("..").click();
+      await selectTheme(labels[index]);
       await expectTheme(theme === "auto" ? "light" : theme);
-      assert.equal(await radio.isChecked(), true);
+      assert.equal(await trigger.textContent(), labels[index]);
       assert.equal(await page.evaluate(() => localStorage.getItem("pi-theme")), theme);
       const colors = await page.locator("html").evaluate((root) => {
         const style = getComputedStyle(root);
@@ -65,30 +69,25 @@ try {
       for (const background of ["accent", "accent-hover"]) {
         assert.ok(contrast(colors["accent-contrast"], colors[background]) >= 4.5, `${theme}: button contrast`);
       }
-      assert.equal(await page.locator(".settings-theme-options").evaluate((group) => {
-        const box = group.getBoundingClientRect();
-        return [...group.querySelectorAll(".settings-theme-name")].every((name) => {
-          const fill = name.parentElement;
-          return name.scrollWidth <= name.clientWidth && name.scrollHeight <= name.clientHeight && fill.getBoundingClientRect().right <= box.right && getComputedStyle(fill).backgroundColor !== "rgba(0, 0, 0, 0)";
-        }) && box.right <= document.documentElement.clientWidth;
-      }), true, `Theme names must fit their swatches at ${width}px`);
       await page.screenshot({ path: `${artifacts}/${theme}-${width}.png`, animations: "disabled" });
       await page.reload();
       await expectTheme(theme === "auto" ? "light" : theme);
       await openSettings();
-      assert.equal(await radio.isChecked(), true, "Selection must survive refresh");
+      assert.equal(await trigger.textContent(), labels[index], "Selection must survive refresh");
     }
-    await page.getByRole("radio", { name: "System", exact: true }).locator("..").click();
+    await selectTheme("System");
     await page.emulateMedia({ colorScheme: "dark" });
     await expectTheme("dark");
-    await page.getByRole("radio", { name: "Pine", exact: true }).locator("..").click();
+    await selectTheme("Pine");
     await page.emulateMedia({ colorScheme: "light" });
     await expectTheme("pine");
-    const rose = page.getByRole("radio", { name: "Rose", exact: true });
-    await rose.focus();
-    await rose.press("ArrowRight");
+    await selectTheme("Rose");
+    await trigger.focus();
+    await trigger.press("ArrowDown");
+    await trigger.press("ArrowDown");
+    await trigger.press("Enter");
     await expectTheme("dark");
-    assert.equal(await page.getByRole("radio", { name: "Dark", exact: true }).isChecked(), true);
+    assert.equal(await trigger.textContent(), "Dark");
     await page.keyboard.press("Escape");
     await page.reload();
     await expectTheme("dark");
