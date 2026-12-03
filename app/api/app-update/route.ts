@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import type { AppUpdateResponse } from "@/lib/api-types";
-import { getPiWebReleaseUrl, isNewerStableVersion } from "@/lib/app-update";
+import {
+  GITHUB_RELEASES_LATEST_URL,
+  getPiWebReleaseUrl,
+  isNewerStableVersion,
+  parseReleaseTagFromUrl,
+} from "@/lib/app-update";
 import { createRefreshingCache } from "@/lib/refreshing-cache";
 import { errorMessage } from "@/lib/errors";
 import { isPiOffline } from "@/lib/pi-offline";
@@ -8,23 +13,25 @@ import { isPiOffline } from "@/lib/pi-offline";
 export const dynamic = "force-dynamic";
 
 const CURRENT_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "0.0.0";
-const NPM_LATEST_URL = "https://registry.npmjs.org/@agegr%2Fpi-web/latest";
 const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 5_000;
 const SKIP_VERSION_CHECK = process.env.PI_WEB_SKIP_VERSION_CHECK === "1" || isPiOffline();
 
 async function fetchLatestVersion(): Promise<AppUpdateResponse> {
-  const response = await fetch(NPM_LATEST_URL, {
+  const response = await fetch(GITHUB_RELEASES_LATEST_URL, {
+    method: "HEAD",
+    redirect: "manual",
     cache: "no-store",
-    headers: { Accept: "application/json" },
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
-  if (!response.ok) throw new Error(`npm registry returned HTTP ${response.status}`);
+  const location = response.status >= 300 && response.status < 400
+    ? response.headers.get("location")
+    : null;
+  if (!location) throw new Error(`GitHub releases returned HTTP ${response.status}`);
 
-  const body = await response.json() as { version?: unknown };
-  const latestVersion = typeof body.version === "string" ? body.version : "";
-  const releaseUrl = getPiWebReleaseUrl(latestVersion);
-  if (!releaseUrl) throw new Error("npm registry returned an invalid version");
+  const latestVersion = parseReleaseTagFromUrl(location);
+  const releaseUrl = latestVersion ? getPiWebReleaseUrl(latestVersion) : null;
+  if (!latestVersion || !releaseUrl) throw new Error("GitHub releases returned an invalid tag");
 
   return {
     currentVersion: CURRENT_VERSION,

@@ -28,6 +28,27 @@ npx https://github.com/blewjy/pi-web/releases/latest/download/pi-web.tgz
 
 Open [http://127.0.0.1:30141](http://127.0.0.1:30141) if the browser does not open automatically. Pi Web listens on `127.0.0.1` by default.
 
+## Updating
+
+If installed globally, stop any running instance and run `pi-web update`:
+
+```bash
+pi-web stop
+pi-web update
+```
+
+Or reinstall directly from the latest GitHub Release:
+
+```bash
+npm install -g https://github.com/blewjy/pi-web/releases/latest/download/pi-web.tgz
+```
+
+To check whether a newer release is available without installing:
+
+```bash
+pi-web update --check
+```
+
 ## Running locally
 
 ```bash

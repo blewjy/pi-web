@@ -7,9 +7,10 @@ const fs = require("fs");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const path = require("path");
 
-const NPM_LATEST_URL = "https://registry.npmjs.org/@agegr%2Fpi-web/latest";
+const GITHUB_RELEASES_LATEST_URL = "https://github.com/blewjy/pi-web/releases/latest";
 const FETCH_TIMEOUT_MS = 10_000;
-const MANUAL_COMMAND = "npm install -g @agegr/pi-web@latest";
+const LATEST_TARBALL_URL = "https://github.com/blewjy/pi-web/releases/latest/download/pi-web.tgz";
+const MANUAL_COMMAND = `npm install -g ${LATEST_TARBALL_URL}`;
 
 // Port of lib/app-update.ts (bin cannot import TypeScript).
 function parseStableVersion(version) {
@@ -17,6 +18,19 @@ function parseStableVersion(version) {
   if (!match) return null;
   const parts = match.slice(1).map(Number);
   return parts.every(Number.isSafeInteger) ? parts : null;
+}
+
+function parseReleaseTagFromUrl(location) {
+  let pathname;
+  try {
+    pathname = new URL(location, "https://github.com").pathname;
+  } catch {
+    return null;
+  }
+  const match = /\/releases\/tag\/v?([^/?#]+)$/.exec(pathname);
+  if (!match) return null;
+  const version = decodeURIComponent(match[1]);
+  return parseStableVersion(version) ? version : null;
 }
 
 function isNewerStableVersion(candidate, current) {
@@ -32,14 +46,18 @@ function isNewerStableVersion(candidate, current) {
 }
 
 async function fetchLatestVersion() {
-  const response = await fetch(NPM_LATEST_URL, {
-    headers: { Accept: "application/json" },
+  const response = await fetch(GITHUB_RELEASES_LATEST_URL, {
+    method: "HEAD",
+    redirect: "manual",
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
-  if (!response.ok) throw new Error(`npm registry returned HTTP ${response.status}`);
-  const { version } = await response.json();
-  if (typeof version !== "string" || !parseStableVersion(version)) {
-    throw new Error("npm registry returned an invalid version");
+  const location = response.status >= 300 && response.status < 400
+    ? response.headers.get("location")
+    : null;
+  if (!location) throw new Error(`GitHub releases returned HTTP ${response.status}`);
+  const version = parseReleaseTagFromUrl(location);
+  if (!version) {
+    throw new Error("GitHub releases returned an invalid tag");
   }
   return version;
 }
@@ -64,14 +82,14 @@ function realpathOrSelf(target, realpath = fs.realpathSync) {
   }
 }
 
-// "global": pkgDir is <npm root -g>/@agegr/pi-web; "npx": an npx cache; else "other".
+// "global": pkgDir is <npm root -g>/@blewjy/pi-web; "npx": an npx cache; else "other".
 function getInstallKind({ pkgDir, npmRoot, realpath = fs.realpathSync }) {
   const realPkgDir = realpathOrSelf(pkgDir, realpath);
   if (realPkgDir.split(/[\\/]/).includes("_npx")) return "npx";
   if (!npmRoot) return "other";
   const inGlobalRoot =
     path.basename(realPkgDir) === "pi-web" &&
-    path.basename(path.dirname(realPkgDir)) === "@agegr" &&
+    path.basename(path.dirname(realPkgDir)) === "@blewjy" &&
     realpathOrSelf(path.dirname(path.dirname(realPkgDir)), realpath) === realpathOrSelf(npmRoot, realpath);
   return inGlobalRoot ? "global" : "other";
 }
@@ -87,7 +105,8 @@ function getGlobalNpmRoot() {
 }
 
 function runNpmInstall(version) {
-  const invocation = findNpmInvocation(["install", "-g", `@agegr/pi-web@${version}`]);
+  const tarballUrl = `https://github.com/blewjy/pi-web/releases/download/v${version}/pi-web.tgz`;
+  const invocation = findNpmInvocation(["install", "-g", tarballUrl]);
   if (!invocation) return null;
   const result = spawnSync(invocation.command, invocation.args, { stdio: "inherit" });
   return result.status ?? 1;
@@ -129,7 +148,7 @@ async function runUpdate({
 
   const kind = getInstallKind({ pkgDir, npmRoot: getNpmRoot(), realpath });
   if (kind === "npx") {
-    error("This pi-web runs from the npx cache. Run `npx @agegr/pi-web@latest` instead.");
+    error(`This pi-web runs from the npx cache. Run \`npx ${LATEST_TARBALL_URL}\` instead.`);
     return 1;
   }
   if (kind !== "global") {
