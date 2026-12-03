@@ -9,16 +9,31 @@ A personal fork of [@agegr/pi-web](https://github.com/agegr/pi-web) — a local 
 - **Monkeytype themes**: searchable Appearance dropdown with live color previews and 187 imported Monkeytype themes.
 - **Composer polish**: aligned chat composer with the message column and theme-aware accent highlighting while streaming.
 
-## Running locally
+## Install
 
 Requires Node.js 22.19.0 or newer.
+
+Install globally from the latest GitHub Release (no npm login required):
+
+```bash
+npm install -g https://github.com/blewjy/pi-web/releases/latest/download/pi-web.tgz
+pi-web
+```
+
+Or run directly with `npx`:
+
+```bash
+npx https://github.com/blewjy/pi-web/releases/latest/download/pi-web.tgz
+```
+
+Open [http://127.0.0.1:30141](http://127.0.0.1:30141) if the browser does not open automatically. Pi Web listens on `127.0.0.1` by default.
+
+## Running locally
 
 ```bash
 npm install
 npm run dev
 ```
-
-Open [http://127.0.0.1:30141](http://127.0.0.1:30141). Pi Web listens on `127.0.0.1` by default.
 
 For production:
 
