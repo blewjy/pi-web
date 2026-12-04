@@ -1969,6 +1969,7 @@ export function AppShell() {
       paddingRight: "env(safe-area-inset-right)",
       overflow: "hidden",
       background: "var(--bg)",
+      borderTop: "1px solid var(--border)",
     }}>
       {/* Mobile overlay backdrop */}
       <div
