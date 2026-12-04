@@ -156,7 +156,7 @@ test("a reply's terminal escape sequences are not shown as text (#1753)", () => 
   assert.match(answer, /Done: <strong>ok<\/strong>/);
 });
 
-test("renders long expanded thinking in pieces and short thinking as one text node (#1196)", () => {
+test("renders long expanded thinking in pieces and short thinking as markdown (#1196)", () => {
   const previousWindow = globalThis.window;
   globalThis.window = { localStorage: { getItem: () => "true" } };
   const contentOf = (thinking) => {
@@ -169,13 +169,17 @@ test("renders long expanded thinking in pieces and short thinking as one text no
   };
   const piecesOf = (thinking) => {
     const content = contentOf(thinking);
-    const pieces = [...content.matchAll(/<div>([^<]*)<\/div>/g)].map((match) => match[1]);
-    assert.equal(pieces.map((piece) => `<div>${piece}</div>`).join(""), content);
+    const inner = content.replace(/^<div style="white-space:pre-wrap">/, "").replace(/<\/div>$/, "");
+    const pieces = [...inner.matchAll(/<div>([^<]*)<\/div>/g)].map((match) => match[1]);
+    assert.equal(pieces.map((piece) => `<div>${piece}</div>`).join(""), inner);
     assert.ok(pieces.length > 1);
     return pieces;
   };
   try {
-    assert.equal(contentOf("First <b>line</b>\n\nSecond line."), "First &lt;b&gt;line&lt;/b&gt;\n\nSecond line.");
+    assert.equal(
+      contentOf("First **bold** line\n\nSecond line."),
+      '<div class="markdown-body markdown-thinking"><p>First <strong>bold</strong> line</p>\n<p>Second line.</p></div>',
+    );
 
     // The block boundary stands in for the line break at a cut; a line with
     // no break is cut with nothing left out.
@@ -516,7 +520,7 @@ test("renders subagents as standard tool calls with only an extra side-panel but
     onOpenSubagent() {},
   });
 
-  assert.match(html, /border:1px solid rgba\(34,197,94,0\.25\)/);
+  assert.match(html, /border:1px solid var\(--border\)/);
   assert.match(html, />Agent</);
   assert.match(html, />Explore</);
   assert.match(html, /aria-label="View sub-agent work in side panel"/);
@@ -845,9 +849,9 @@ test("marks apply_patch returned failures as errors even when isError is unset",
     content: [block],
   }, { toolResults: new Map([[block.toolCallId, failed]]) });
 
-  assert.match(html, /border:1px solid rgba\(248,113,113,0\.45\)/);
+  assert.match(html, /border:1px solid color-mix\(in srgb, var\(--danger\) 45%, transparent\)/);
   assert.match(html, />apply_patch</);
-  assert.doesNotMatch(html, /border:1px solid rgba\(34,197,94,0\.25\)/);
+  assert.doesNotMatch(html, /border:1px solid var\(--border\)/);
 });
 
 test("collapses a displayed custom message from its header alone", () => {

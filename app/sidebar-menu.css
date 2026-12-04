@@ -19,12 +19,12 @@
   max-height: min(calc(var(--app-viewport-height, 100dvh) - 16px), 480px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
+  padding: 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--bg-panel);
   color: var(--text);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.10);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
   font-size: 12px;
   animation: motion-open-down var(--motion-open) var(--motion-ease);
 }
@@ -38,17 +38,18 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  height: 28px;
-  padding: 0 8px;
+  height: 30px;
+  padding: 0 10px;
   box-sizing: border-box;
   border: 0;
-  border-radius: 5px;
+  border-radius: 8px;
   background: transparent;
-  color: var(--text);
+  color: var(--text-muted);
   font: inherit;
   font-size: 12px;
   text-align: left;
   cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .sidebar-menu-item:focus {
@@ -57,7 +58,8 @@
 
 .sidebar-menu-item:not([aria-disabled="true"]):hover,
 .sidebar-menu-item:focus-visible {
-  background: var(--bg-hover);
+  background: color-mix(in srgb, var(--bg-hover) 70%, transparent);
+  color: var(--text);
 }
 
 .sidebar-menu-item[aria-disabled="true"] {
@@ -67,12 +69,12 @@
 
 .sidebar-menu-item.is-danger,
 .sidebar-menu-item.is-danger .sidebar-menu-icon {
-  color: #ef4444;
+  color: var(--danger);
 }
 
 .sidebar-menu-item.is-danger:not([aria-disabled="true"]):hover,
 .sidebar-menu-item.is-danger:focus-visible {
-  background: rgba(239, 68, 68, 0.08);
+  background: var(--danger-soft);
 }
 
 .sidebar-menu-icon {

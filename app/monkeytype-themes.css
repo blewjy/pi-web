@@ -2088,12 +2088,16 @@
   --bg-hover: #3d3f41;
   --bg-selected: #4a4b4e;
   --border: #393b3e;
+  --border-strong: #4a4d51;
   --text: #e3e6eb;
   --text-muted: #94989c;
   --text-dim: #7f8387;
   --accent: #7eddd3;
   --accent-hover: #93e2da;
   --accent-contrast: #111111;
+  --accent-soft: rgba(126, 221, 211, 0.12);
+  --danger: #e36a76;
+  --danger-soft: rgba(227, 106, 118, 0.14);
   --user-bg: #384747;
   --assistant-bg: #2d2e30;
   --tool-bg: #28292b;

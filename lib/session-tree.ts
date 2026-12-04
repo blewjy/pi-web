@@ -587,9 +587,10 @@ export function buildSessionTree(input: SessionTreeInput): SessionTreeModel {
 
   if (input.listMode === "recent" && input.recent) {
     const shown = pushRecentRows(rows, otherFamilies, input, input.recent, (family) => resolver.get(familyProjectKey(family)));
-    if (shown) rows.push({ kind: "spacer", key: "footer-spacer" });
-    rows.push({ kind: "footer-open", key: "footer-open" });
-    if (archivedCount > 0) rows.push({ kind: "footer-archived", key: "footer-archived", count: archivedCount });
+    if (archivedCount > 0) {
+      if (shown) rows.push({ kind: "spacer", key: "footer-spacer" });
+      rows.push({ kind: "footer-archived", key: "footer-archived", count: archivedCount });
+    }
     return { rows, projects: orderedProjects, archivedCount, unorderedKeysByBand, projectKeysToRecord };
   }
 
@@ -614,11 +615,10 @@ export function buildSessionTree(input: SessionTreeInput): SessionTreeModel {
     }
   }
 
-  // One spacer parts the groups from the footer, as one parts the pinned
-  // section from them.
-  if (orderedProjects.length > 0) rows.push({ kind: "spacer", key: "footer-spacer" });
-  rows.push({ kind: "footer-open", key: "footer-open" });
-  if (archivedCount > 0) rows.push({ kind: "footer-archived", key: "footer-archived", count: archivedCount });
+  if (archivedCount > 0) {
+    if (orderedProjects.length > 0) rows.push({ kind: "spacer", key: "footer-spacer" });
+    rows.push({ kind: "footer-archived", key: "footer-archived", count: archivedCount });
+  }
 
   return { rows, projects: orderedProjects, archivedCount, unorderedKeysByBand, projectKeysToRecord };
 }

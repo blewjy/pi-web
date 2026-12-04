@@ -69,6 +69,8 @@ interface Props {
   isStreaming: boolean;
   /** Text-only composer without the session controls or outer spacing. */
   compact?: boolean;
+  /** Draw a top divider separating the composer from the transcript above it. */
+  showTopBorder?: boolean;
   model?: { provider: string; modelId: string } | null;
   isAutoModelSelection?: boolean;
   modelNames?: Record<string, string>;
@@ -903,6 +905,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
   cwd,
   onAttachFiles,
   compact = false,
+  showTopBorder = true,
 }: Props, ref) {
   const { t, locale } = useI18n();
   const { fontSize } = useChatAppearance();
@@ -2434,8 +2437,9 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
         minWidth: 0,
         margin: 0,
         border: 0,
-        background: "transparent",
-        padding: compact ? 0 : isMobile ? "0 16px 8px" : "0 26px 8px",
+        borderTop: compact || !showTopBorder ? 0 : "1px solid var(--border)",
+        background: compact ? "transparent" : "var(--bg)",
+        padding: compact ? 0 : isMobile ? "10px 16px 12px" : "14px 26px",
         opacity: builtinCommandPending ? 0.5 : 1,
         transition: "opacity 0.15s",
       }}
@@ -2470,10 +2474,11 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
             display: "flex",
             flexDirection: "column",
             minHeight: 72, // the header and one whole row
-            marginBottom: 8,
-            border: "1px solid var(--border)",
-            borderRadius: 6,
+            marginBottom: 10,
+            border: "1px solid color-mix(in srgb, var(--accent) 30%, transparent)",
+            borderRadius: 12,
             background: "var(--bg-panel)",
+            overflow: "hidden",
             padding: "5px 0",
           }}>
             <div style={{
@@ -2481,15 +2486,18 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
               alignItems: "center",
               justifyContent: "space-between",
               gap: 8,
-              padding: "2px 8px 4px 10px",
+              padding: "2px 10px 5px 12px",
+              borderBottom: "1px solid var(--border)",
             }}>
               <span style={{
-                fontSize: 10,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 7,
+                fontSize: 10.5,
                 fontFamily: "var(--font-mono)",
-                color: "var(--text-dim)",
-                textTransform: "uppercase",
-                letterSpacing: 0.4,
+                color: "var(--accent)",
               }}>
+                <span aria-hidden="true" className="animate-pulse" style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--accent)", flexShrink: 0 }} />
                 {t("chat.queued", { count: (queuedMessages?.steering.length ?? 0) + (queuedMessages?.followUp.length ?? 0) })}
               </span>
               {onRecallQueue && (
@@ -3095,21 +3103,20 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
             );
           })()}
           <div
-            className={stackedComposer ? undefined : "chat-composer-row"}
+            className={stackedComposer ? "chat-composer-card" : "chat-composer-row chat-composer-card"}
             style={{
               minWidth: 0,
               display: "flex",
               flexDirection: stackedComposer ? "column" : "row",
               gap: 8,
               alignItems: stackedComposer ? "stretch" : "center",
-              background: "var(--bg)",
-              border: compact ? "none" : `1px solid ${bashMode ? "var(--tool-bg)" : isStreaming && (onSteer || onFollowUp)
-                ? "color-mix(in srgb, var(--accent) 50%, transparent)"
-                : "color-mix(in srgb, var(--border) 70%, transparent)"}`,
-              borderRadius: compact ? 0 : 14,
-              padding: compact ? 0 : isMobile ? "6px 6px 6px 12px" : "10px 10px 10px 14px",
-              boxShadow: compact ? "none" : "0 1px 2px rgba(15,23,42,0.04), 0 8px 24px -12px rgba(15,23,42,0.10)",
-              transition: "border-color 0.15s, background 0.15s, box-shadow 0.15s",
+              background: compact ? "var(--bg)" : "var(--bg-panel)",
+              border: compact ? "none" : `1px solid ${bashMode ? "var(--accent)" : isStreaming && (onSteer || onFollowUp)
+                ? "color-mix(in srgb, var(--accent) 50%, var(--border-strong))"
+                : "var(--border-strong)"}`,
+              borderRadius: compact ? 0 : 16,
+              padding: compact ? 0 : isMobile ? "8px 8px 8px 12px" : "10px 12px 10px 16px",
+              transition: "border-color 0.15s, background 0.15s",
             } as React.CSSProperties}
           >
           <textarea
@@ -3259,17 +3266,16 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
                 alignSelf: "flex-end",
                 display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
                 // Mobile: icon-only so the placeholder and draft keep the width.
-                ...(isMobile ? { width: 36, height: 36, padding: 0 } : { padding: "7px 14px" }),
-                background: (value.trim() || attachedImages.length) ? "var(--accent)" : "var(--bg-panel)",
+                ...(isMobile ? { width: 36, height: 36, padding: 0 } : { padding: "6px 14px" }),
+                background: "var(--accent)",
                 border: "none",
                 borderRadius: 8,
-                color: (value.trim() || attachedImages.length) ? "var(--accent-contrast)" : "var(--text-dim)",
+                color: "var(--accent-contrast)",
                 cursor: (value.trim() || attachedImages.length) ? "pointer" : "not-allowed",
-                fontSize: 13,
-                fontWeight: 600,
-                letterSpacing: "-0.01em",
-                boxShadow: (value.trim() || attachedImages.length) ? "0 1px 3px color-mix(in srgb, var(--accent) 25%, transparent)" : "none",
-                transition: "background 0.15s, box-shadow 0.15s",
+                opacity: (value.trim() || attachedImages.length) ? 1 : 0.35,
+                fontSize: 12,
+                fontWeight: 500,
+                transition: "opacity 0.15s",
               }}
             >
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -3291,37 +3297,40 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
 
         {/* Bottom bar: left | center (context) | right */}
         {!compact && <div className="chat-input-controls" style={{
-          marginTop: isMobile ? 4 : 8,
+          marginTop: isMobile ? 6 : 10,
           display: isMobile ? "grid" : "flex",
           gridTemplateColumns: isMobile ? "minmax(0, 1fr) auto" : undefined,
           alignItems: "center",
-          gap: 6,
+          flexWrap: isMobile ? undefined : "wrap",
+          gap: 8,
         }}>
 
           {/* LEFT: attach + model selector (idle) or steer/followup toggle (streaming) */}
-          <div style={{ flex: isMobile ? "1 1 auto" : "0 0 auto", minWidth: 0, display: "flex", alignItems: "center", gap: 2 }}>
+          <div style={{ flex: isMobile ? "1 1 auto" : "0 0 auto", minWidth: 0, display: "flex", alignItems: "center", gap: 6 }}>
             <button
               onClick={() => fileInputRef.current?.click()}
              title={t("chat.attachFiles")}
               style={{
                 flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
-                width: controlSize, height: controlSize, padding: 0,
-                background: "none", border: "none",
-                borderRadius: 9,
+                width: isMobile ? controlSize : 28, height: isMobile ? controlSize : 28, padding: 0,
+                background: "var(--bg)",
+                border: `1px solid ${attachedImages.length ? "var(--accent)" : "var(--border)"}`,
+                borderRadius: 8,
                 color: attachedImages.length ? "var(--accent)" : "var(--text-muted)",
                 cursor: "pointer",
                 opacity: 1,
+                transition: "border-color 0.15s ease, color 0.15s ease",
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = "var(--bg-hover)";
+                e.currentTarget.style.borderColor = attachedImages.length ? "var(--accent)" : "var(--border-strong)";
                 e.currentTarget.style.color = attachedImages.length ? "var(--accent)" : "var(--text)";
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.background = "none";
+                e.currentTarget.style.borderColor = attachedImages.length ? "var(--accent)" : "var(--border)";
                 e.currentTarget.style.color = attachedImages.length ? "var(--accent)" : "var(--text-muted)";
               }}
             >
-              <svg width={isMobile ? 18 : 15} height={isMobile ? 18 : 15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <svg width={isMobile ? 18 : 14} height={isMobile ? 18 : 14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
                 <circle cx="8.5" cy="8.5" r="1.5" />
                 <polyline points="21 15 16 10 5 21" />
@@ -3401,7 +3410,7 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
             <div style={{
               display: isMobile ? (controlsMenuOpen ? "flex" : "none") : "flex",
               alignItems: "center",
-              gap: isMobile ? 1 : 2,
+              gap: isMobile ? 4 : 6,
               ...(isMobile ? {
                 position: "absolute",
                 right: 0,
@@ -3429,23 +3438,25 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
                   aria-label={t("chat.changeReasoningLabel")}
                   style={{
                     display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
-                    padding: isMobile ? "0 10px" : "8px 12px",
+                    padding: isMobile ? "0 10px" : "4px 10px",
                     width: isMobile ? "auto" : undefined,
-                    height: controlSize,
-                    background: thinkingDropdownOpen ? "var(--bg-hover)" : "none",
-                    border: "none",
-                    borderRadius: 9,
-                    color: "var(--text-muted)",
+                    height: isMobile ? controlSize : 28,
+                    background: "var(--bg)",
+                    border: `1px solid ${thinkingDropdownOpen ? "var(--accent)" : "var(--border)"}`,
+                    borderRadius: 8,
+                    color: thinkingDropdownOpen ? "var(--text)" : "var(--text-muted)",
                     cursor: "pointer",
-                    fontSize: 12,
+                    fontFamily: "var(--font-mono)",
+                    fontSize: 11,
+                    transition: "border-color 0.15s ease, color 0.15s ease",
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.background = "var(--bg-hover)";
+                    e.currentTarget.style.borderColor = thinkingDropdownOpen ? "var(--accent)" : "var(--border-strong)";
                     e.currentTarget.style.color = "var(--text)";
                   }}
                   onMouseLeave={(e) => {
-                    e.currentTarget.style.background = thinkingDropdownOpen ? "var(--bg-hover)" : "none";
-                    e.currentTarget.style.color = "var(--text-muted)";
+                    e.currentTarget.style.borderColor = thinkingDropdownOpen ? "var(--accent)" : "var(--border)";
+                    e.currentTarget.style.color = thinkingDropdownOpen ? "var(--text)" : "var(--text-muted)";
                   }}
                 >
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -3459,9 +3470,9 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
                   <div className="motion-open-up" style={{
                     position: "absolute", bottom: "calc(100% + 6px)",
                     ...(isMobile ? { left: 0 } : { right: 0 }),
-                    zIndex: 100, background: "var(--bg)", border: "1px solid var(--border)",
-                    borderRadius: 8, boxShadow: "0 -4px 16px rgba(0,0,0,0.10)",
-                    overflow: "hidden", minWidth: 180,
+                    zIndex: 100, background: "var(--bg-panel)", border: "1px solid var(--border-strong)",
+                    borderRadius: 12, boxShadow: "0 20px 44px rgba(0,0,0,0.38)",
+                    padding: 6, overflow: "hidden", minWidth: 192,
                   }}>
                     {THINKING_LEVELS.filter((lvl) => {
                       if (!availableThinkingLevels) return true;
@@ -3526,25 +3537,27 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
                   aria-label={t("chat.changeToolPreset")}
                   style={{
                     display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
-                    padding: isMobile ? "0 10px" : "8px 12px",
+                    padding: isMobile ? "0 10px" : "4px 10px",
                     width: isMobile ? "auto" : undefined,
-                    height: controlSize,
-                    background: toolDropdownOpen ? "var(--bg-hover)" : "none",
-                    border: "none",
-                    borderRadius: 9,
-                    color: "var(--text-muted)",
+                    height: isMobile ? controlSize : 28,
+                    background: "var(--bg)",
+                    border: `1px solid ${toolDropdownOpen ? "var(--accent)" : "var(--border)"}`,
+                    borderRadius: 8,
+                    color: toolDropdownOpen ? "var(--text)" : "var(--text-muted)",
                     cursor: isStreaming ? "not-allowed" : "pointer",
-                    fontSize: 12,
+                    fontFamily: "var(--font-mono)",
+                    fontSize: 11,
                     opacity: isStreaming ? 0.5 : 1,
+                    transition: "border-color 0.15s ease, color 0.15s ease",
                   }}
                   onMouseEnter={(e) => {
                     if (isStreaming) return;
-                    e.currentTarget.style.background = "var(--bg-hover)";
+                    e.currentTarget.style.borderColor = toolDropdownOpen ? "var(--accent)" : "var(--border-strong)";
                     e.currentTarget.style.color = "var(--text)";
                   }}
                   onMouseLeave={(e) => {
-                    e.currentTarget.style.background = toolDropdownOpen ? "var(--bg-hover)" : "none";
-                    e.currentTarget.style.color = "var(--text-muted)";
+                    e.currentTarget.style.borderColor = toolDropdownOpen ? "var(--accent)" : "var(--border)";
+                    e.currentTarget.style.color = toolDropdownOpen ? "var(--text)" : "var(--text-muted)";
                   }}
                 >
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -3558,9 +3571,9 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
                     bottom: "calc(100% + 6px)",
                     right: 0,
                     maxWidth: isMobile ? "calc(100vw - 16px)" : undefined,
-                    zIndex: 100, background: "var(--bg)", border: "1px solid var(--border)",
-                    borderRadius: 8, boxShadow: "0 -4px 16px rgba(0,0,0,0.10)",
-                    overflow: "hidden", minWidth: 120,
+                    zIndex: 100, background: "var(--bg-panel)", border: "1px solid var(--border-strong)",
+                    borderRadius: 12, boxShadow: "0 20px 44px rgba(0,0,0,0.38)",
+                    padding: 6, overflow: "hidden", minWidth: 160,
                   }}>
                     {TOOL_PRESETS.map((lvl) => {
                       const preset = TOOL_PRESET_MAP[lvl];
@@ -3607,23 +3620,29 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
                   onClick={isCompacting ? onAbortCompaction : (e) => { if (!isStrayClick(e)) onCompact(); }}
                   style={{
                     display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
-                    padding: isMobile ? "0 10px" : "8px 12px",
+                    padding: isMobile ? "0 10px" : "4px 10px",
                     width: isMobile ? "auto" : undefined,
-                    height: controlSize,
-                    background: isCompacting ? "rgba(239,68,68,0.08)" : "none",
-                    border: "none",
-                    borderRadius: 9,
-                    color: isCompacting ? "#ef4444" : "var(--text-muted)",
+                    height: isMobile ? controlSize : 28,
+                    background: isCompacting ? "var(--danger-soft)" : "var(--bg)",
+                    border: `1px solid ${isCompacting ? "color-mix(in srgb, var(--danger) 40%, transparent)" : "var(--border)"}`,
+                    borderRadius: 8,
+                    color: isCompacting ? "var(--danger)" : "var(--text-muted)",
                     cursor: "pointer",
-                    fontSize: 12,
+                    fontFamily: "var(--font-mono)",
+                    fontSize: 11,
+                    transition: "border-color 0.15s ease, color 0.15s ease",
                   }}
                   onMouseEnter={(e) => {
-                    e.currentTarget.style.background = isCompacting ? "rgba(239,68,68,0.16)" : "var(--bg-hover)";
-                    e.currentTarget.style.color = isCompacting ? "#ef4444" : "var(--text)";
+                    if (!isCompacting) {
+                      e.currentTarget.style.borderColor = "var(--border-strong)";
+                      e.currentTarget.style.color = "var(--text)";
+                    }
                   }}
                   onMouseLeave={(e) => {
-                    e.currentTarget.style.background = isCompacting ? "rgba(239,68,68,0.08)" : "none";
-                    e.currentTarget.style.color = isCompacting ? "#ef4444" : "var(--text-muted)";
+                    if (!isCompacting) {
+                      e.currentTarget.style.borderColor = "var(--border)";
+                      e.currentTarget.style.color = "var(--text-muted)";
+                    }
                   }}
                    title={isCompacting ? t("chat.stopCompaction") : t("chat.compactContext")}
                    aria-label={isCompacting ? t("chat.stopCompaction") : t("chat.compactContext")}
@@ -3646,18 +3665,19 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
                  title={t("chat.stopAgent")}
                 style={{
                   display: "flex", alignItems: "center", gap: 6,
-                  padding: "8px 14px",
-                  height: controlSize,
-                  background: "rgba(239,68,68,0.08)",
-                  border: "1px solid rgba(239,68,68,0.3)",
-                  borderRadius: 9,
-                  color: "#ef4444",
+                  padding: "5px 12px",
+                  height: isMobile ? controlSize : 28,
+                  background: "var(--danger-soft)",
+                  border: "1px solid color-mix(in srgb, var(--danger) 40%, transparent)",
+                  borderRadius: 8,
+                  color: "var(--danger)",
                   cursor: "pointer",
-                  fontSize: 12, fontWeight: 600,
-                  whiteSpace: "nowrap", letterSpacing: "-0.01em",
+                  fontSize: 12, fontWeight: 500,
+                  whiteSpace: "nowrap",
+                  transition: "opacity 0.15s ease",
                 }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(239,68,68,0.16)"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(239,68,68,0.08)"; }}
+                onMouseEnter={(e) => { e.currentTarget.style.opacity = "0.9"; }}
+                onMouseLeave={(e) => { e.currentTarget.style.opacity = "1"; }}
               >
                 <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
                   <rect x="1.5" y="1.5" width="7" height="7" rx="1.5" fill="currentColor" />
@@ -3673,25 +3693,26 @@ export const ChatInput = memo(forwardRef<ChatInputHandle, Props>(function ChatIn
                  aria-label={soundEnabled ? t("chat.disableSound") : t("chat.enableSound")}
                 style={{
                   display: "flex", alignItems: "center", justifyContent: "center", gap: 5,
-                  width: controlSize,
-                  height: controlSize,
+                  width: isMobile ? controlSize : 28,
+                  height: isMobile ? controlSize : 28,
                   padding: 0,
-                  background: "none",
-                  border: "none",
-                  borderRadius: 9,
+                  background: "var(--bg)",
+                  border: "1px solid var(--border)",
+                  borderRadius: 8,
                   color: soundEnabled ? "var(--text-muted)" : "var(--text-dim)",
                   cursor: "pointer",
-                  opacity: soundEnabled ? 1 : 0.55,
+                  opacity: soundEnabled ? 1 : 0.65,
+                  transition: "border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease",
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.background = "var(--bg-hover)";
+                  e.currentTarget.style.borderColor = "var(--border-strong)";
                   e.currentTarget.style.color = "var(--text)";
                   e.currentTarget.style.opacity = "1";
                 }}
                 onMouseLeave={(e) => {
-                  e.currentTarget.style.background = "none";
+                  e.currentTarget.style.borderColor = "var(--border)";
                   e.currentTarget.style.color = soundEnabled ? "var(--text-muted)" : "var(--text-dim)";
-                  e.currentTarget.style.opacity = soundEnabled ? "1" : "0.55";
+                  e.currentTarget.style.opacity = soundEnabled ? "1" : "0.65";
                 }}
               >
                 {soundEnabled ? (

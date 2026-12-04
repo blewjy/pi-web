@@ -2707,10 +2707,12 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
         />
       )}
       <div ref={headerRef} className="sidebar-header">
-        <PiWebTitle onWidthChange={fitHeader} />
-      </div>
-
-      <div style={{ padding: "8px 8px 4px", flexShrink: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+          <PiWebTitle onWidthChange={fitHeader} />
+          <span style={{ fontSize: 12, color: "var(--text-dim)", whiteSpace: "nowrap" }}>
+            {loading ? "…" : `${Math.max(0, sessionFamilies.length - archivedCount)} sessions`}
+          </span>
+        </div>
         <button
           type="button"
           onClick={handleNewSession}
@@ -2718,20 +2720,25 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
           title={newSessionCwd ? t("sidebar.newSessionTitle", { path: newSessionCwd }) : t("sidebar.selectProject")}
           aria-label={t("sidebar.new")}
           style={{
-            display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-            height: 36, padding: 0, background: "none", border: "1px solid var(--border)",
-            borderRadius: 9, color: "var(--text-muted)", cursor: newSessionCwd ? "pointer" : "default",
-            fontSize: 13, fontWeight: 500, opacity: newSessionCwd ? 1 : 0.45,
+            display: "flex", alignItems: "center", justifyContent: "center", gap: 4,
+            padding: "4px 10px", background: "var(--bg)", border: "1px solid var(--border-strong)",
+            borderRadius: 8, color: "var(--text)", cursor: newSessionCwd ? "pointer" : "default",
+            fontSize: 12, fontWeight: 500, opacity: newSessionCwd ? 1 : 0.45,
+            transition: "border-color 0.15s ease, color 0.15s ease",
+            flexShrink: 0,
           }}
-          onMouseEnter={(event) => { if (newSessionCwd) { event.currentTarget.style.background = "var(--bg-hover)"; event.currentTarget.style.color = "var(--text)"; } }}
-          onMouseLeave={(event) => { event.currentTarget.style.background = "none"; event.currentTarget.style.color = "var(--text-muted)"; }}
+          onMouseEnter={(event) => { if (newSessionCwd) { event.currentTarget.style.borderColor = "var(--accent)"; event.currentTarget.style.color = "var(--accent)"; } }}
+          onMouseLeave={(event) => { event.currentTarget.style.borderColor = "var(--border-strong)"; event.currentTarget.style.color = "var(--text)"; }}
         >
-          <PlusIcon size={14} />
+          <PlusIcon size={12} />
           <span>{t("sidebar.new")}</span>
         </button>
+      </div>
+
+      <div style={{ padding: "10px 10px 6px", flexShrink: 0, display: "flex", flexDirection: "column", gap: 6 }}>
         <div style={{ position: "relative", display: "flex", alignItems: "center" }}>
           <span aria-hidden="true" style={{ position: "absolute", left: 10, display: "flex", color: "var(--text-dim)", pointerEvents: "none" }}>
-            <SearchIcon size={14} />
+            <SearchIcon size={13} />
           </span>
           <input
             ref={searchInputRef}
@@ -2748,19 +2755,23 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
                 setSessionSearchQuery("");
               }
             }}
+            onFocus={(event) => { event.currentTarget.style.borderColor = "var(--accent)"; }}
+            onBlur={(event) => { event.currentTarget.style.borderColor = "var(--border)"; }}
             style={{
               display: "block",
               width: "100%",
               minWidth: 0,
-              height: 36,
+              height: 32,
               padding: "0 10px 0 30px",
               boxSizing: "border-box",
               border: "1px solid var(--border)",
-              borderRadius: 9,
+              borderRadius: 8,
               background: "var(--bg)",
               color: "var(--text)",
               font: "inherit",
-              fontSize: 13,
+              fontSize: 12,
+              outline: "none",
+              transition: "border-color 0.15s ease",
             }}
           />
         </div>
@@ -2793,7 +2804,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
               <SessionTree
                 {...treeProps}
                 rows={model.rows}
-                emptyLabel={t("sidebar.noSessions")}
+                emptyLabel={null}
                 reveal={treeReveal}
                 onRevealHandled={handleRevealHandled}
               />

@@ -192,20 +192,21 @@ export function ModelSelector({
         display: "flex",
         alignItems: "center",
         justifyContent: isMobile ? "flex-start" : undefined,
-        gap: 6,
+        gap: 7,
         width: isMobile ? "100%" : undefined,
         maxWidth: isMobile ? "100%" : 220,
-        // As tall as ChatInput's other controls: 44px on a phone.
-        height: isMobile ? 44 : 32,
-        padding: isMobile ? "8px 10px" : "8px 12px",
+        height: isMobile ? 44 : 28,
+        padding: isMobile ? "8px 10px" : "4px 10px",
         overflow: "hidden",
-        border: "none",
-        borderRadius: 9,
-        background: open ? "var(--bg-hover)" : "none",
-        color: "var(--text-muted)",
+        border: `1px solid ${open ? "var(--accent)" : "var(--border)"}`,
+        borderRadius: 8,
+        background: "var(--bg)",
+        color: open ? "var(--text)" : "var(--text-muted)",
         cursor: locked ? "not-allowed" : "pointer",
-        fontSize: 12,
+        fontFamily: "var(--font-mono)",
+        fontSize: 11,
         opacity: locked ? 0.5 : 1,
+        transition: "border-color 0.15s ease, color 0.15s ease",
       };
 
   const choose = (option: ModelSelectorOption) => {
@@ -255,17 +256,26 @@ export function ModelSelector({
         }}
         onMouseEnter={(event) => {
           if (locked) return;
-          event.currentTarget.style.background = "var(--bg-hover)";
+          if (variant === "field") {
+            event.currentTarget.style.background = "var(--bg-hover)";
+          } else {
+            event.currentTarget.style.borderColor = open ? "var(--accent)" : "var(--border-strong)";
+          }
           event.currentTarget.style.color = "var(--text)";
         }}
         onMouseLeave={(event) => {
           if (locked) {
-            event.currentTarget.style.background = variant === "field" ? "var(--bg-panel)" : "none";
+            event.currentTarget.style.background = variant === "field" ? "var(--bg-panel)" : "var(--bg)";
             event.currentTarget.style.color = variant === "field" ? "var(--text-dim)" : "var(--text-muted)";
             return;
           }
-          event.currentTarget.style.background = open ? "var(--bg-hover)" : variant === "field" ? "var(--bg)" : "none";
-          event.currentTarget.style.color = variant === "field" ? "var(--text)" : "var(--text-muted)";
+          if (variant === "field") {
+            event.currentTarget.style.background = open ? "var(--bg-hover)" : "var(--bg)";
+            event.currentTarget.style.color = "var(--text)";
+          } else {
+            event.currentTarget.style.borderColor = open ? "var(--accent)" : "var(--border)";
+            event.currentTarget.style.color = open ? "var(--text)" : "var(--text-muted)";
+          }
         }}
       >
         {busy ? (
@@ -273,14 +283,16 @@ export function ModelSelector({
             <path d="M21 12a9 9 0 1 1-2.64-6.36" />
           </svg>
         ) : (
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
-            <rect x="4" y="4" width="16" height="16" rx="2" />
-            <rect x="9" y="9" width="6" height="6" />
-            <line x1="9" y1="1" x2="9" y2="4" /><line x1="15" y1="1" x2="15" y2="4" />
-            <line x1="9" y1="20" x2="9" y2="23" /><line x1="15" y1="20" x2="15" y2="23" />
-            <line x1="20" y1="9" x2="23" y2="9" /><line x1="20" y1="14" x2="23" y2="14" />
-            <line x1="1" y1="9" x2="4" y2="9" /><line x1="1" y1="14" x2="4" y2="14" />
-          </svg>
+          <span
+            aria-hidden="true"
+            style={{
+              width: 6,
+              height: 6,
+              borderRadius: "50%",
+              background: "var(--accent)",
+              flexShrink: 0,
+            }}
+          />
         )}
         <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{currentName}</span>
         {variant === "field" && (
@@ -326,10 +338,10 @@ export function ModelSelector({
               flexDirection: "column",
               maxHeight,
               overflow: "hidden",
-              border: "1px solid var(--border)",
-              borderRadius: 8,
-              background: "var(--bg)",
-              boxShadow: openAbove ? "0 -4px 16px rgba(0,0,0,0.10)" : "0 4px 16px rgba(0,0,0,0.10)",
+              border: "1px solid var(--border-strong)",
+              borderRadius: 12,
+              background: "var(--bg-panel)",
+              boxShadow: "0 20px 44px rgba(0,0,0,0.38)",
             }}
           >
             {onShowAll && (

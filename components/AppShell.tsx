@@ -1333,7 +1333,7 @@ export function AppShell() {
         onRunningSessionIdsChange={handleRunningSessionIdsChange}
         onSessionsChange={handleSessionsChange}
       />
-      <div style={{ padding: "8px", flexShrink: 0, display: "flex" }}>
+      <div style={{ borderTop: "1px solid var(--border)", padding: "10px 12px", flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <button
           type="button"
           onClick={() => {
@@ -1343,16 +1343,19 @@ export function AppShell() {
           title={translate("common.settings")}
           aria-label={translate("common.settings")}
           style={{
-            flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-            height: 36, padding: 0, background: "none", border: "1px solid var(--border)",
-            borderRadius: 9, color: "var(--text-muted)", cursor: "pointer",
-            fontSize: 13, fontWeight: 500,
+            flex: 1, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8,
+            padding: "6px 10px", background: "transparent", border: "none",
+            borderRadius: 8, color: "var(--text-muted)", cursor: "pointer",
+            fontSize: 12, fontWeight: 400,
+            transition: "background-color 0.15s ease, color 0.15s ease",
           }}
           onMouseEnter={(event) => { event.currentTarget.style.background = "var(--bg-hover)"; event.currentTarget.style.color = "var(--text)"; }}
-          onMouseLeave={(event) => { event.currentTarget.style.background = "none"; event.currentTarget.style.color = "var(--text-muted)"; }}
+          onMouseLeave={(event) => { event.currentTarget.style.background = "transparent"; event.currentTarget.style.color = "var(--text-muted)"; }}
         >
-          <SettingsSectionIcon section="general" size={15} strokeWidth={2} />
-          <span>{translate("common.settings")}</span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+            <SettingsSectionIcon section="general" size={14} strokeWidth={1.8} />
+            <span>{translate("common.settings")}</span>
+          </span>
         </button>
       </div>
     </>
@@ -1409,30 +1412,41 @@ export function AppShell() {
     );
   };
 
-  // While subagents run: their count, ringed by a spinner; otherwise all of them.
+  // While subagents run: a compact pill with a pulsing accent dot beside the count.
   const renderAgentsBadge = (badge: { count: number; running: boolean }, mobile: boolean) => (
     <span
       aria-hidden="true"
       style={{
-        position: "relative",
-        minWidth: 15, height: 15, padding: "0 4px", display: "grid", placeItems: "center",
-        borderRadius: 7,
-        background: badge.running ? "color-mix(in srgb, var(--accent) 22%, var(--bg-panel))" : "var(--bg-selected)",
-        color: "var(--accent)",
-        fontSize: 10, lineHeight: 1, fontVariantNumeric: "tabular-nums",
-        fontWeight: badge.running ? 600 : undefined,
-        ...(mobile ? { position: "absolute", top: 3, right: 3, minWidth: 13, height: 13, padding: "0 3px", fontSize: 9 } : {}),
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: mobile ? 2 : 4,
+        minWidth: mobile ? 14 : 18,
+        height: mobile ? 14 : 16,
+        padding: badge.running ? (mobile ? "0 3.5px" : "0 5px") : (mobile ? "0 3.5px" : "0 5px"),
+        borderRadius: 9999,
+        background: badge.running ? "color-mix(in srgb, var(--accent) 18%, var(--bg-panel))" : "var(--bg-selected)",
+        border: badge.running ? "1px solid color-mix(in srgb, var(--accent) 38%, transparent)" : "1px solid transparent",
+        color: badge.running ? "var(--accent)" : "var(--text-muted)",
+        fontSize: mobile ? 9 : 10,
+        lineHeight: 1,
+        fontFamily: "var(--font-mono)",
+        fontVariantNumeric: "tabular-nums",
+        fontWeight: badge.running ? 600 : 500,
+        ...(mobile ? { position: "absolute", top: 3, right: 3 } : {}),
       }}
     >
       {badge.running && (
-        <svg
-          className="animate-spin motion-reduce:animate-none"
-          viewBox="0 0 24 24" fill="none" aria-hidden="true"
-          style={{ position: "absolute", top: -3, left: -3, width: "calc(100% + 6px)", height: "calc(100% + 6px)", pointerEvents: "none" }}
-        >
-          <circle cx="12" cy="12" r="11" stroke="currentColor" strokeWidth="2" opacity="0.2" />
-          <path d="M23 12a11 11 0 0 0-11-11" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-        </svg>
+        <span
+          className="animate-pulse motion-reduce:animate-none"
+          style={{
+            width: mobile ? 4 : 5,
+            height: mobile ? 4 : 5,
+            borderRadius: "50%",
+            background: "var(--accent)",
+            flexShrink: 0,
+          }}
+        />
       )}
       {badge.count}
     </span>
@@ -1440,180 +1454,71 @@ export function AppShell() {
 
   // The Agents switcher's button. A narrow phone shows it left of the More button instead of
   // folding it into that menu: the bar has the room, and the badge stays in sight.
-  const renderAgentsButton = (mobile: boolean) => (
-    <button
-      ref={agentsButtonRef}
-      type="button"
-      // On a narrow phone it sits outside the More menu, so it leaves that menu as it is.
-      onClick={() => toggleTopPanel("agents", mobile && !isNarrowMobile)}
-      disabled={!activeSessionFamily}
-      title={agentsButtonLabel}
-      aria-label={agentsButtonLabel}
-      aria-pressed={activeTopPanel === "agents"}
-      style={{
-        position: "relative",
-        display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-        width: mobile ? TOP_BAR_ICON_BUTTON_SIZE : undefined,
-        height: "100%", padding: mobile ? 0 : "0 12px",
-        background: activeTopPanel === "agents" ? "var(--bg-selected)" : "none",
-        border: "none",
-        borderTop: activeTopPanel === "agents" ? "2px solid var(--accent)" : "2px solid transparent",
-        borderRight: "1px solid var(--border)",
-        color: activeTopPanel === "agents" ? "var(--text)" : activeSessionFamily ? "var(--text-muted)" : "var(--text-dim)",
-        cursor: activeSessionFamily ? "pointer" : "not-allowed", opacity: activeSessionFamily ? 1 : 0.45,
-        flexShrink: 0, fontSize: 11, whiteSpace: "nowrap",
-      }}
-      data-mobile-toolbar-action={mobile ? "agents" : undefined}
-    >
-      <svg width={mobile ? 16 : 13} height={mobile ? 16 : 13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <rect x="5" y="7" width="14" height="11" rx="2" /><path d="M9 11h.01M15 11h.01M9 15h6M12 7V4M10 4h4" />
-      </svg>
-      {!mobile && <span>{translate("agentSwitcher.title")}</span>}
-      {agentsBadge && agentsBadge.count > 0 && renderAgentsBadge(agentsBadge, mobile)}
-    </button>
-  );
+  const renderAgentsButton = (mobile: boolean) => {
+    const isActive = activeTopPanel === "agents";
+    return (
+      <button
+        ref={agentsButtonRef}
+        type="button"
+        // On a narrow phone it sits outside the More menu, so it leaves that menu as it is.
+        onClick={() => toggleTopPanel("agents", mobile && !isNarrowMobile)}
+        disabled={!activeSessionFamily}
+        title={agentsButtonLabel}
+        aria-label={agentsButtonLabel}
+        aria-pressed={isActive}
+        style={mobile ? {
+          position: "relative",
+          display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+          width: TOP_BAR_ICON_BUTTON_SIZE,
+          height: "100%", padding: 0,
+          background: isActive ? "var(--bg-selected)" : "none",
+          border: "none",
+          borderTop: isActive ? "2px solid var(--accent)" : "2px solid transparent",
+          borderRight: "1px solid var(--border)",
+          color: isActive ? "var(--text)" : activeSessionFamily ? "var(--text-muted)" : "var(--text-dim)",
+          cursor: activeSessionFamily ? "pointer" : "not-allowed", opacity: activeSessionFamily ? 1 : 0.45,
+          flexShrink: 0, fontSize: 11, whiteSpace: "nowrap",
+        } : {
+          position: "relative",
+          display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+          height: 28, padding: "0 10px",
+          background: isActive ? "var(--bg-panel)" : "transparent",
+          border: `1px solid ${isActive ? "var(--accent)" : "transparent"}`,
+          borderRadius: 8,
+          color: isActive ? "var(--text)" : activeSessionFamily ? "var(--text-muted)" : "var(--text-dim)",
+          cursor: activeSessionFamily ? "pointer" : "not-allowed", opacity: activeSessionFamily ? 1 : 0.45,
+          flexShrink: 0, fontFamily: "var(--font-mono)", fontSize: 11, whiteSpace: "nowrap",
+          transition: "background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease",
+        }}
+        onMouseEnter={(event) => {
+          if (mobile || !activeSessionFamily) return;
+          event.currentTarget.style.color = "var(--text)";
+          event.currentTarget.style.background = "var(--bg-panel)";
+          if (!isActive) event.currentTarget.style.borderColor = "var(--border)";
+        }}
+        onMouseLeave={(event) => {
+          if (mobile) return;
+          event.currentTarget.style.color = isActive ? "var(--text)" : activeSessionFamily ? "var(--text-muted)" : "var(--text-dim)";
+          event.currentTarget.style.background = isActive ? "var(--bg-panel)" : "transparent";
+          event.currentTarget.style.borderColor = isActive ? "var(--accent)" : "transparent";
+        }}
+        data-mobile-toolbar-action={mobile ? "agents" : undefined}
+      >
+        <svg width={mobile ? 16 : 13} height={mobile ? 16 : 13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{ color: isActive ? "var(--accent)" : "currentColor", flexShrink: 0 }} aria-hidden="true">
+          <rect x="5" y="7" width="14" height="11" rx="2" /><path d="M9 11h.01M15 11h.01M9 15h6M12 7V4M10 4h4" />
+        </svg>
+        {!mobile && <span>{translate("agentSwitcher.title")}</span>}
+        {agentsBadge && agentsBadge.count > 0 && renderAgentsBadge(agentsBadge, mobile)}
+      </button>
+    );
+  };
 
   const renderChatToolbarActions = (mobile: boolean) => {
     if (!mobile && !showChat) return null;
+    const systemActive = activeTopPanel === "system";
+    const toolsActive = activeTopPanel === "tools";
     return (
-      <div style={{ display: "flex", alignItems: "stretch", height: "100%" }}>
-        <button
-          type="button"
-          onClick={() => {
-            handleViewFullHistory();
-            if (mobile && isNarrowMobile) setMobileToolbarMoreOpen(true);
-          }}
-          disabled={!selectedSession}
-          title={selectedSession ? translate("history.full") : translate("history.unsaved")}
-          aria-label={translate("history.full")}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 6,
-            width: mobile ? TOP_BAR_ICON_BUTTON_SIZE : undefined,
-            height: "100%",
-            padding: mobile ? 0 : "0 12px",
-            background: "none",
-            border: "none",
-            borderTop: "2px solid transparent",
-            borderRight: "1px solid var(--border)",
-            color: selectedSession ? "var(--text-muted)" : "var(--text-dim)",
-            cursor: selectedSession ? "pointer" : "not-allowed",
-            opacity: selectedSession ? 1 : 0.45,
-            flexShrink: 0,
-            fontSize: 11,
-            whiteSpace: "nowrap",
-          }}
-          onMouseEnter={(event) => {
-            if (!selectedSession) return;
-            event.currentTarget.style.color = "var(--text)";
-            event.currentTarget.style.background = "var(--bg-hover)";
-          }}
-          onMouseLeave={(event) => {
-            event.currentTarget.style.color = selectedSession ? "var(--text-muted)" : "var(--text-dim)";
-            event.currentTarget.style.background = "none";
-          }}
-          data-mobile-toolbar-action={mobile ? "history" : undefined}
-        >
-          <svg
-            width={mobile ? 16 : 12}
-            height={mobile ? 16 : 12}
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            style={{
-              color: selectedSession ? "var(--text-muted)" : "var(--text-dim)",
-              flexShrink: 0,
-            }}
-            aria-hidden="true"
-          >
-            <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-            <path d="M3 3v5h5" />
-            <path d="M12 7v5l3 2" />
-          </svg>
-          {!mobile && <span>{translate("history.label")}</span>}
-        </button>
-        {(() => {
-          // 上下文压缩后当前消息可能不再包含 user 消息，需同时参考会话文件的消息总数。
-          const hasMessages = Boolean(
-            selectedSession
-            && ((sessionStats?.userMessages ?? 0) > 0 || selectedSession.messageCount > 0),
-          );
-          const disabled = !selectedSession || selectedSession.transient || !hasMessages || autoNameStatus.kind === "naming";
-          const isSuccess = autoNameStatus.kind === "success";
-          const isError = autoNameStatus.kind === "error";
-          const label = autoNameStatus.kind === "naming"
-            ? translate("title.generating")
-            : isSuccess
-              ? translate("title.updated")
-              : isError
-                ? translate("title.failed")
-                : translate("title.generate");
-          const title = !selectedSession || selectedSession.transient
-            ? translate("title.unsaved")
-            : !hasMessages
-              ? translate("title.noMessages")
-              : isError
-                ? autoNameStatus.message
-                : translate("title.generateSession");
-
-          return (
-            <button
-              type="button"
-              onClick={() => {
-                void handleAutoName();
-                if (mobile && isNarrowMobile) setMobileToolbarMoreOpen(true);
-              }}
-              disabled={disabled}
-              title={title}
-              aria-label={label}
-              style={{
-                display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-                width: mobile ? TOP_BAR_ICON_BUTTON_SIZE : undefined,
-                height: "100%", padding: mobile ? 0 : "0 12px",
-                background: "none", border: "none",
-                borderTop: "2px solid transparent",
-                borderRight: "1px solid var(--border)",
-                color: isError ? "#dc2626" : isSuccess ? "var(--accent)" : disabled ? "var(--text-dim)" : "var(--text-muted)",
-                cursor: disabled ? "not-allowed" : "pointer",
-                opacity: disabled && autoNameStatus.kind !== "naming" ? 0.45 : 1,
-                flexShrink: 0, fontSize: 11, whiteSpace: "nowrap",
-              }}
-              onMouseEnter={(event) => {
-                if (disabled) return;
-                event.currentTarget.style.color = isError ? "#dc2626" : "var(--text)";
-                event.currentTarget.style.background = "var(--bg-hover)";
-              }}
-              onMouseLeave={(event) => {
-                event.currentTarget.style.color = isError ? "#dc2626" : isSuccess ? "var(--accent)" : disabled ? "var(--text-dim)" : "var(--text-muted)";
-                event.currentTarget.style.background = "none";
-              }}
-              data-mobile-toolbar-action={mobile ? "name" : undefined}
-            >
-              {autoNameStatus.kind === "naming" ? (
-                <svg className="animate-spin" width={mobile ? 16 : 13} height={mobile ? 16 : 13} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" opacity="0.25" />
-                  <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                </svg>
-              ) : isSuccess ? (
-                <svg width={mobile ? 16 : 13} height={mobile ? 16 : 13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <polyline points="20 6 9 17 4 12" />
-                </svg>
-              ) : (
-                <svg width={mobile ? 16 : 13} height={mobile ? 16 : 13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="m15 4 5 5L7 22l-5-5Z" />
-                  <path d="m14 5 5 5" />
-                  <path d="M6 4V2M5 3H3M19 19v3M17.5 20.5h3" />
-                </svg>
-              )}
-              {!mobile && <span>{label}</span>}
-            </button>
-          );
-        })()}
+      <div style={{ display: "flex", alignItems: mobile ? "stretch" : "center", gap: mobile ? 0 : 4, height: "100%" }}>
         {!(mobile && isNarrowMobile) && renderAgentsButton(mobile)}
         {sessionHasBranches && (mobile ? (
           <button
@@ -1661,30 +1566,48 @@ export function AppShell() {
           disabled={mobile && !showChat}
           title={translate("system.prompt")}
           aria-label={translate("system.prompt")}
-          aria-pressed={activeTopPanel === "system"}
-          style={{
+          aria-pressed={systemActive}
+          style={mobile ? {
             display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-            width: mobile ? TOP_BAR_ICON_BUTTON_SIZE : undefined,
-            height: "100%", padding: mobile ? 0 : "0 12px",
-            background: activeTopPanel === "system" ? "var(--bg-selected)" : "none",
+            width: TOP_BAR_ICON_BUTTON_SIZE,
+            height: "100%", padding: 0,
+            background: systemActive ? "var(--bg-selected)" : "none",
             border: "none",
-            borderTop: activeTopPanel === "system" ? "2px solid var(--accent)" : "2px solid transparent",
+            borderTop: systemActive ? "2px solid var(--accent)" : "2px solid transparent",
             borderRight: "1px solid var(--border)",
-            cursor: mobile && !showChat ? "not-allowed" : "pointer",
-            color: activeTopPanel === "system" ? "var(--text)" : "var(--text-muted)",
-            opacity: mobile && !showChat ? 0.45 : 1,
+            cursor: !showChat ? "not-allowed" : "pointer",
+            color: systemActive ? "var(--text)" : "var(--text-muted)",
+            opacity: !showChat ? 0.45 : 1,
             fontSize: 11, whiteSpace: "nowrap",
+          } : {
+            display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+            height: 28, padding: "0 10px",
+            background: systemActive ? "var(--bg-panel)" : "transparent",
+            border: `1px solid ${systemActive ? "var(--accent)" : "transparent"}`,
+            borderRadius: 8,
+            cursor: "pointer",
+            color: systemActive ? "var(--text)" : "var(--text-muted)",
+            fontFamily: "var(--font-mono)", fontSize: 11, whiteSpace: "nowrap",
+            transition: "background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease",
           }}
           onMouseEnter={(event) => {
             if (mobile && !showChat) return;
             event.currentTarget.style.color = "var(--text)";
+            if (!mobile) {
+              event.currentTarget.style.background = "var(--bg-panel)";
+              if (!systemActive) event.currentTarget.style.borderColor = "var(--border)";
+            }
           }}
           onMouseLeave={(event) => {
-            event.currentTarget.style.color = activeTopPanel === "system" ? "var(--text)" : "var(--text-muted)";
+            event.currentTarget.style.color = systemActive ? "var(--text)" : "var(--text-muted)";
+            if (!mobile) {
+              event.currentTarget.style.background = systemActive ? "var(--bg-panel)" : "transparent";
+              event.currentTarget.style.borderColor = systemActive ? "var(--accent)" : "transparent";
+            }
           }}
           data-mobile-toolbar-action={mobile ? "system" : undefined}
         >
-          <svg width={mobile ? 16 : 12} height={mobile ? 16 : 12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: systemPrompt ? "var(--accent)" : "var(--text-dim)", flexShrink: 0 }} aria-hidden="true">
+          <svg width={mobile ? 16 : 12} height={mobile ? 16 : 12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{ color: systemActive ? "var(--accent)" : "currentColor", flexShrink: 0 }} aria-hidden="true">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
             <polyline points="14 2 14 8 20 8" />
             <line x1="8" y1="13" x2="16" y2="13" />
@@ -1698,30 +1621,48 @@ export function AppShell() {
           disabled={mobile && !showChat}
           title={translate("tools.title")}
           aria-label={translate("tools.title")}
-          aria-pressed={activeTopPanel === "tools"}
-          style={{
+          aria-pressed={toolsActive}
+          style={mobile ? {
             display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-            width: mobile ? TOP_BAR_ICON_BUTTON_SIZE : undefined,
-            height: "100%", padding: mobile ? 0 : "0 12px",
-            background: activeTopPanel === "tools" ? "var(--bg-selected)" : "none",
+            width: TOP_BAR_ICON_BUTTON_SIZE,
+            height: "100%", padding: 0,
+            background: toolsActive ? "var(--bg-selected)" : "none",
             border: "none",
-            borderTop: activeTopPanel === "tools" ? "2px solid var(--accent)" : "2px solid transparent",
+            borderTop: toolsActive ? "2px solid var(--accent)" : "2px solid transparent",
             borderRight: "1px solid var(--border)",
-            cursor: mobile && !showChat ? "not-allowed" : "pointer",
-            color: activeTopPanel === "tools" ? "var(--text)" : "var(--text-muted)",
-            opacity: mobile && !showChat ? 0.45 : 1,
+            cursor: !showChat ? "not-allowed" : "pointer",
+            color: toolsActive ? "var(--text)" : "var(--text-muted)",
+            opacity: !showChat ? 0.45 : 1,
             fontSize: 11, whiteSpace: "nowrap",
+          } : {
+            display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
+            height: 28, padding: "0 10px",
+            background: toolsActive ? "var(--bg-panel)" : "transparent",
+            border: `1px solid ${toolsActive ? "var(--accent)" : "transparent"}`,
+            borderRadius: 8,
+            cursor: "pointer",
+            color: toolsActive ? "var(--text)" : "var(--text-muted)",
+            fontFamily: "var(--font-mono)", fontSize: 11, whiteSpace: "nowrap",
+            transition: "background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease",
           }}
           onMouseEnter={(event) => {
             if (mobile && !showChat) return;
             event.currentTarget.style.color = "var(--text)";
+            if (!mobile) {
+              event.currentTarget.style.background = "var(--bg-panel)";
+              if (!toolsActive) event.currentTarget.style.borderColor = "var(--border)";
+            }
           }}
           onMouseLeave={(event) => {
-            event.currentTarget.style.color = activeTopPanel === "tools" ? "var(--text)" : "var(--text-muted)";
+            event.currentTarget.style.color = toolsActive ? "var(--text)" : "var(--text-muted)";
+            if (!mobile) {
+              event.currentTarget.style.background = toolsActive ? "var(--bg-panel)" : "transparent";
+              event.currentTarget.style.borderColor = toolsActive ? "var(--accent)" : "transparent";
+            }
           }}
           data-mobile-toolbar-action={mobile ? "tools" : undefined}
         >
-          <svg width={mobile ? 16 : 12} height={mobile ? 16 : 12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: systemTools?.some((tool) => tool.active) ? "var(--accent)" : "var(--text-dim)", flexShrink: 0 }} aria-hidden="true">
+          <svg width={mobile ? 16 : 12} height={mobile ? 16 : 12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{ color: toolsActive ? "var(--accent)" : "currentColor", flexShrink: 0 }} aria-hidden="true">
             <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z" />
           </svg>
           {!mobile && <span>{translate("tools.label")}</span>}
@@ -1731,7 +1672,8 @@ export function AppShell() {
   };
 
   const renderSessionStatsButton = (mobile: boolean) => {
-    if (!mobile && (!showChat || (!sessionStats && !contextUsage))) return null;
+    if (!mobile && !showChat) return null;
+    const statsLoading = !sessionStats && !contextUsage;
 
     const tokens = sessionStats?.tokens;
     const cost = sessionStats?.cost ?? 0;
@@ -1770,6 +1712,10 @@ export function AppShell() {
       || mobileContextText,
     );
 
+    const contextPct = contextUsage?.percent != null ? Math.min(100, Math.max(0, Math.round(contextUsage.percent))) : 0;
+    const contextBarColor = contextPct > 90 ? "var(--danger)" : contextPct > 70 ? "rgba(234,179,8,0.95)" : "var(--accent)";
+    const sessionPanelOpen = activeTopPanel === "session";
+
     return (
       <button
         type="button"
@@ -1778,35 +1724,60 @@ export function AppShell() {
         tabIndex={covered ? -1 : undefined}
         title={tooltip || translate("session.title")}
         aria-label={translate("session.title")}
-        aria-pressed={activeTopPanel === "session"}
+        aria-pressed={sessionPanelOpen}
+        aria-expanded={sessionPanelOpen}
         aria-hidden={covered ? true : undefined}
         className={mobile ? "mobile-session-stats" : undefined}
         data-mobile-toolbar-stats={mobile ? "true" : undefined}
-        style={{
-          // The Debug button before it takes the free space (renderDebugButton).
+        style={mobile ? {
           marginLeft: 0,
           display: "flex", alignItems: "center", justifyContent: "flex-end",
-          flex: mobile ? 1 : undefined,
+          flex: 1,
           minWidth: 0,
-          gap: mobile ? 7 : 10,
-          paddingLeft: mobile ? 6 : 12,
-          paddingRight: mobile ? 6 : 12,
+          gap: 7,
+          paddingLeft: 6,
+          paddingRight: 6,
           height: "100%",
           overflow: "hidden",
           visibility: covered ? "hidden" : "visible",
           pointerEvents: covered ? "none" : "auto",
-          background: activeTopPanel === "session" ? "var(--bg-selected)" : "none",
+          background: sessionPanelOpen ? "var(--bg-selected)" : "none",
           border: "none",
-          borderTop: activeTopPanel === "session" ? "2px solid var(--accent)" : "2px solid transparent",
+          borderTop: sessionPanelOpen ? "2px solid var(--accent)" : "2px solid transparent",
           fontSize: 11, color: "var(--text-muted)",
           whiteSpace: "nowrap", cursor: showChat ? "pointer" : "default",
           fontVariantNumeric: "tabular-nums",
+        } : {
+          marginLeft: 0,
+          display: "flex", alignItems: "center", justifyContent: "flex-end",
+          minWidth: 0,
+          gap: 8,
+          padding: "4px 10px",
+          height: 28,
+          overflow: "hidden",
+          background: sessionPanelOpen ? "var(--bg-panel)" : "transparent",
+          border: `1px solid ${sessionPanelOpen ? "var(--accent)" : "transparent"}`,
+          borderRadius: 8,
+          fontFamily: "var(--font-mono)",
+          fontSize: 11, color: "var(--text-muted)",
+          whiteSpace: "nowrap", cursor: showChat ? "pointer" : "default",
+          fontVariantNumeric: "tabular-nums",
+          transition: "background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease",
         }}
         onMouseEnter={(event) => {
-          if (showChat && !covered) event.currentTarget.style.color = "var(--text)";
+          if (!showChat || covered) return;
+          event.currentTarget.style.color = "var(--text)";
+          if (!mobile) {
+            event.currentTarget.style.background = "var(--bg-panel)";
+            if (!sessionPanelOpen) event.currentTarget.style.borderColor = "var(--border)";
+          }
         }}
         onMouseLeave={(event) => {
-          event.currentTarget.style.color = activeTopPanel === "session" ? "var(--text)" : "var(--text-muted)";
+          event.currentTarget.style.color = sessionPanelOpen ? "var(--text)" : "var(--text-muted)";
+          if (!mobile) {
+            event.currentTarget.style.background = sessionPanelOpen ? "var(--bg-panel)" : "transparent";
+            event.currentTarget.style.borderColor = sessionPanelOpen ? "var(--accent)" : "transparent";
+          }
         }}
       >
         {mobile ? (
@@ -1845,43 +1816,54 @@ export function AppShell() {
           </>
         ) : (
           <>
-            {tokens && tokens.input > 0 && (
-              <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                <svg width="12" height="12" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <line x1="5" y1="8.5" x2="5" y2="1.5" /><polyline points="2 4 5 1.5 8 4" />
-                </svg>
-                {formatCompactCount(tokens.input)}
-              </span>
-            )}
-            {tokens && tokens.output > 0 && (
-              <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                <svg width="12" height="12" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <line x1="5" y1="1.5" x2="5" y2="8.5" /><polyline points="2 6 5 8.5 8 6" />
-                </svg>
-                {formatCompactCount(tokens.output)}
-              </span>
-            )}
-            {tokens && tokens.cacheRead > 0 && (
-              <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                <svg width="12" height="12" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M8.5 5a3.5 3.5 0 1 1-1-2.45" /><polyline points="6.5 1.5 8.5 2.5 7.5 4.5" />
-                </svg>
-                {formatCompactCount(tokens.cacheRead)}
-              </span>
-            )}
-            {costText && (
-              <span style={{ display: "flex", alignItems: "center", color: "var(--text)", fontWeight: 500 }}>
-                {costText}
-              </span>
-            )}
-            {desktopContextText && (
-              <span style={{ display: "flex", alignItems: "center", gap: 4, color: contextColor }}>
-                <svg width="12" height="12" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M1 9 L1 5 Q1 1 5 1 Q9 1 9 5 L9 9" /><line x1="1" y1="9" x2="9" y2="9" />
-                </svg>
-                {desktopContextText}
-              </span>
-            )}
+            <div
+              className={statsLoading ? "animate-pulse" : undefined}
+              style={{
+                width: 64,
+                height: 6,
+                borderRadius: 9999,
+                overflow: "hidden",
+                background: "var(--bg-panel)",
+                border: "1px solid var(--border)",
+                flexShrink: 0,
+              }}
+            >
+              <div style={{
+                width: statsLoading ? "0%" : `${contextPct}%`,
+                height: "100%",
+                borderRadius: 9999,
+                background: contextBarColor,
+                transition: "width 0.2s ease",
+              }} />
+            </div>
+            <span style={{
+              color: statsLoading ? "var(--text-dim)" : contextColor,
+              minWidth: 72,
+              textAlign: "right",
+            }}>
+              {statsLoading
+                ? "--% / --"
+                : (desktopContextText ?? costText ?? (tokens ? formatCompactCount(tokens.total) : "0% / --"))}
+            </span>
+            <svg
+              width="11"
+              height="11"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+              style={{
+                flexShrink: 0,
+                color: "var(--text-dim)",
+                transform: sessionPanelOpen ? "rotate(180deg)" : "none",
+                transition: "transform 0.15s ease",
+              }}
+            >
+              <polyline points="6 9 12 15 18 9" />
+            </svg>
           </>
         )}
       </button>
@@ -1901,26 +1883,45 @@ export function AppShell() {
         title={translate("debug.title")}
         aria-label={translate("debug.title")}
         aria-pressed={open}
-        style={{
-          marginLeft: mobile ? 0 : "auto",
+        style={mobile ? {
+          marginLeft: 0,
           display: "flex", alignItems: "center", justifyContent: "center",
           width: TOP_BAR_ICON_BUTTON_SIZE, height: "100%", padding: 0,
           background: open ? "var(--bg-selected)" : "none",
           border: "none",
           borderTop: open ? "2px solid var(--accent)" : "2px solid transparent",
-          ...(mobile ? { borderRight: "1px solid var(--border)" } : { borderLeft: "1px solid var(--border)" }),
+          borderRight: "1px solid var(--border)",
           color: open ? "var(--text)" : "var(--text-muted)",
           cursor: "pointer", flexShrink: 0,
+        } : {
+          marginLeft: "auto",
+          marginRight: 6,
+          display: "flex", alignItems: "center", justifyContent: "center",
+          width: 28, height: 28, padding: 0,
+          background: open ? "var(--bg-panel)" : "transparent",
+          border: `1px solid ${open ? "var(--accent)" : "transparent"}`,
+          borderRadius: 8,
+          color: open ? "var(--accent)" : "var(--text-muted)",
+          cursor: "pointer", flexShrink: 0,
+          transition: "background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease",
         }}
         onMouseEnter={(event) => {
-          event.currentTarget.style.color = "var(--text)";
+          event.currentTarget.style.color = open ? "var(--accent)" : "var(--text)";
+          if (!mobile) {
+            event.currentTarget.style.background = "var(--bg-panel)";
+            if (!open) event.currentTarget.style.borderColor = "var(--border)";
+          }
         }}
         onMouseLeave={(event) => {
-          event.currentTarget.style.color = open ? "var(--text)" : "var(--text-muted)";
+          event.currentTarget.style.color = open ? "var(--accent)" : "var(--text-muted)";
+          if (!mobile) {
+            event.currentTarget.style.background = open ? "var(--bg-panel)" : "transparent";
+            event.currentTarget.style.borderColor = open ? "var(--accent)" : "transparent";
+          }
         }}
         data-mobile-toolbar-action={mobile ? "debug" : undefined}
       >
-        <svg width={mobile ? 16 : 13} height={mobile ? 16 : 13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: open ? "var(--accent)" : "var(--text-dim)", flexShrink: 0 }} aria-hidden="true">
+        <svg width={mobile ? 16 : 14} height={mobile ? 16 : 14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" style={{ color: open ? "var(--accent)" : "currentColor", flexShrink: 0 }} aria-hidden="true">
           <path d="M8 2l1.9 1.9M16 2l-1.9 1.9M9 7.1v-1a3 3 0 0 1 6 0v1" />
           <path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6zM12 20v-9" />
           <path d="M6.5 9C4.6 8.8 3 7.1 3 5M6 13H2M3 21c0-2.1 1.7-3.9 3.8-4M21 5c0 2.1-1.6 3.8-3.5 4M22 13h-4M17.2 17c2.1.1 3.8 1.9 3.8 4" />
@@ -2071,28 +2072,47 @@ export function AppShell() {
       {/* Center: chat */}
       <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0 }}>
         {/* Top bar with sidebar toggle */}
-        <div ref={topBarRef} style={{ flexShrink: 0, background: "var(--bg-panel)" }}>
-        <div style={{ display: "flex", alignItems: "center", position: "relative", borderBottom: "1px solid var(--border)", height: "calc(var(--top-bar-height) + env(safe-area-inset-top))", paddingTop: "env(safe-area-inset-top)" }}>
+        <div ref={topBarRef} style={{ flexShrink: 0, background: "var(--bg)" }}>
+        <div style={{ display: "flex", alignItems: "center", position: "relative", borderBottom: "1px solid var(--border)", height: "calc(var(--top-bar-height) + env(safe-area-inset-top))", paddingTop: "env(safe-area-inset-top)", paddingLeft: isMobile ? 0 : 12, paddingRight: isMobile ? 0 : 8 }}>
           <button
             onClick={handleSidebarToggle}
              title={sidebarOpen ? translate("sidebar.hide") : translate("sidebar.show")}
              aria-label={sidebarOpen ? translate("sidebar.hide") : translate("sidebar.show")}
             style={{
               display: "flex", alignItems: "center", justifyContent: "center",
-              width: TOP_BAR_ICON_BUTTON_SIZE, height: TOP_BAR_ICON_BUTTON_SIZE, padding: 0,
-              background: "none", border: "none", borderRight: "1px solid var(--border)",
+              width: isMobile ? TOP_BAR_ICON_BUTTON_SIZE : 28,
+              height: isMobile ? TOP_BAR_ICON_BUTTON_SIZE : 28,
+              marginRight: isMobile ? 0 : 8,
+              padding: 0,
+              background: "none",
+              border: isMobile ? "none" : "1px solid transparent",
+              borderRight: isMobile ? "1px solid var(--border)" : "1px solid transparent",
+              borderRadius: isMobile ? 0 : 8,
               color: "var(--text-muted)", cursor: "pointer", flexShrink: 0,
+              transition: "background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease",
             }}
-            onMouseEnter={(e) => { e.currentTarget.style.color = "var(--text)"; }}
-            onMouseLeave={(e) => { e.currentTarget.style.color = "var(--text-muted)"; }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.color = "var(--text)";
+              if (!isMobile) {
+                e.currentTarget.style.background = "var(--bg-panel)";
+                e.currentTarget.style.borderColor = "var(--border)";
+              }
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.color = "var(--text-muted)";
+              if (!isMobile) {
+                e.currentTarget.style.background = "none";
+                e.currentTarget.style.borderColor = "transparent";
+              }
+            }}
           >
             {sidebarOpen ? (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="3" width="18" height="18" rx="2" /><line x1="9" y1="3" x2="9" y2="21" />
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="4" width="18" height="16" rx="2" /><line x1="9" y1="4" x2="9" y2="20" />
               </svg>
             ) : (
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                <line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" />
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="4" width="18" height="16" rx="2" /><line x1="9" y1="4" x2="9" y2="20" />
               </svg>
             )}
           </button>
@@ -2242,9 +2262,9 @@ export function AppShell() {
               {activeTopPanel === "session" && (
                 <div className="session-info-popover" style={{
                   background: "var(--bg-panel)",
-                  borderBottom: "1px solid var(--border)",
-                  boxShadow: "0 10px 28px rgba(0,0,0,0.10)",
-                  padding: "12px 16px",
+                  borderBottom: "1px solid var(--border-strong)",
+                  boxShadow: "0 20px 44px rgba(0,0,0,0.32)",
+                  padding: "16px 20px",
                 }}>
                   {sessionStats ? (() => {
                     const totalActiveMs = sessionStats.totalActiveMs ?? 0;

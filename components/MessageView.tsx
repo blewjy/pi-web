@@ -439,18 +439,18 @@ function UserMessageView({ message, cwd, onOpenFile, entryId, onFork, forkEntryI
     <div
       style={{ marginBottom: 16, display: "flex", flexDirection: "column", alignItems: "flex-end" }}
     >
-      <div style={{ display: "flex", alignItems: "flex-end", gap: 6, maxWidth: "85%" }}>
+      <div style={{ display: "flex", alignItems: "flex-end", gap: 6, maxWidth: "78%" }}>
         <div
           style={{
             flex: 1,
             minWidth: 0,
             background: isEditing ? "color-mix(in srgb, var(--accent) 14%, var(--user-bg))" : "var(--user-bg)",
-            border: isEditing ? "1px solid color-mix(in srgb, var(--accent) 62%, var(--user-bg))" : "1px solid rgba(59,130,246,0.2)",
+            border: isEditing ? "1px solid color-mix(in srgb, var(--accent) 62%, var(--user-bg))" : "1px solid color-mix(in srgb, var(--accent) 20%, transparent)",
             boxShadow: isEditing ? "0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent)" : undefined,
-            borderRadius: 12,
-            padding: "8px 12px",
-            fontSize: "calc(14px + var(--chat-font-size-offset, 0px))",
-            lineHeight: 1.6,
+            borderRadius: 16,
+            padding: "12px 16px",
+            fontSize: "calc(13.5px + var(--chat-font-size-offset, 0px))",
+            lineHeight: 1.625,
             color: "var(--text)",
             wordBreak: "break-word",
           }}
@@ -976,11 +976,15 @@ function ThinkingText({ text: rawText }: { text: string }) {
   // Escape sequences dropped, as in TextBlock (#1753).
   const text = useMemo(() => stripAnsi(rawText), [rawText]);
   const pieces = useMemo(() => splitThinkingPieces(text), [text]);
-  if (pieces.length === 1) return text;
-  // No memo: React already skips a div whose text is unchanged, and a memo
-  // bailout keeps the old props, each a slice pinning the whole thinking of
-  // its chunk (995 MB retained streaming 2M Chinese characters).
-  return pieces.map((piece, index) => <div key={index}>{piece.text}</div>);
+  if (pieces.length === 1) {
+    return <SafeMarkdownBody className="markdown-thinking">{text}</SafeMarkdownBody>;
+  }
+  // Very large thinking blocks (megabyte loops) stay chunked plain text so layout stays fast.
+  return (
+    <div style={{ whiteSpace: "pre-wrap" }}>
+      {pieces.map((piece, index) => <div key={index}>{piece.text}</div>)}
+    </div>
+  );
 }
 
 export function ThinkingBlock({ block, duration, sessionId, entryId, blockIndex }: {
@@ -1049,11 +1053,11 @@ export function ThinkingBlock({ block, duration, sessionId, entryId, blockIndex 
 
   return (
     <div style={{
-      display: "flex", alignItems: "flex-start", gap: 6, minWidth: 0,
+      minWidth: 0,
       border: "1px solid var(--border)",
-      borderRadius: 7,
-      padding: "6px 10px",
-      background: "var(--bg)",
+      borderRadius: 12,
+      overflow: "hidden",
+      background: "color-mix(in srgb, var(--bg-panel) 70%, transparent)",
       fontFamily: "var(--font-mono)",
       fontSize: "calc(11px + var(--chat-font-size-offset, 0px))",
       lineHeight: 1.5,
@@ -1065,44 +1069,55 @@ export function ThinkingBlock({ block, duration, sessionId, entryId, blockIndex 
         title={t("i18n.thinking")}
         onClick={() => setExpanded((v) => !v)}
         style={{
-          display: "inline-flex",
+          display: "flex",
           alignItems: "center",
-          gap: 6,
-          width: expanded ? 14 : "100%",
-          flexShrink: expanded ? 0 : 1,
+          justifyContent: "space-between",
+          gap: 8,
+          width: "100%",
           minWidth: 0,
-          minHeight: "1.5em",
-          padding: 0,
+          padding: "8px 14px",
           background: "transparent",
           border: "none",
-          color: "var(--text-muted)",
+          color: "var(--text-dim)",
           cursor: "pointer",
           font: "inherit",
           textAlign: "left",
+          transition: "background-color 0.15s ease, color 0.15s ease",
+        }}
+        onMouseEnter={(e) => {
+          e.currentTarget.style.color = "var(--text-muted)";
+          e.currentTarget.style.background = "color-mix(in srgb, var(--bg-hover) 35%, transparent)";
+        }}
+        onMouseLeave={(e) => {
+          e.currentTarget.style.color = "var(--text-dim)";
+          e.currentTarget.style.background = "transparent";
         }}
       >
-        <ThinkingIcon active={expanded} />
-        {!expanded && (
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8, minWidth: 0, flex: 1 }}>
+          <ThinkingIcon active={expanded} />
           <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            {preview ? <ReactMarkdown allowedElements={[]} unwrapDisallowed skipHtml>{preview}</ReactMarkdown> : "..."}
+            {expanded
+              ? t("i18n.thinking")
+              : (preview ? <ReactMarkdown allowedElements={[]} unwrapDisallowed skipHtml>{preview}</ReactMarkdown> : t("i18n.thinking"))}
           </span>
-        )}
+        </span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexShrink: 0, color: "var(--text-dim)", fontVariantNumeric: "tabular-nums" }}>
+          {duration !== undefined && <span>{duration}s</span>}
+          <span aria-hidden="true">{expanded ? "−" : "+"}</span>
+        </span>
       </button>
       {expanded && (
         <div
           style={{
-            flex: 1,
+            borderTop: "1px solid var(--border)",
+            padding: "10px 14px",
             minWidth: 0,
-            color: error ? "#f87171" : "var(--text-muted)",
-            whiteSpace: "pre-wrap",
+            color: error ? "var(--danger)" : "var(--text-muted)",
             overflowWrap: "anywhere",
           }}
         >
            {loading ? t("i18n.loadingThinking") : error ?? <ThinkingText text={(block.deferred ? content : block.thinking) ?? ""} />}
         </div>
-      )}
-      {duration !== undefined && (
-        <span style={{ flexShrink: 0, color: "var(--text-dim)", fontVariantNumeric: "tabular-nums" }}>{duration}s</span>
       )}
     </div>
   );
@@ -1226,14 +1241,16 @@ function ToolCallBlock({ block, result, notRun, duration, clock, onOpenSubagent,
   const codemodeCallCount = codemode ? codemode.calls.length + codemode.omitted : 0;
   const showWebCard = webCard !== null && !webCardFailed && !isStreamingInput;
 
+  const isToolRunning = isStreamingInput || (!result && !notRun) || codemodeRunning;
+
   return (
     <div
       style={{
-        borderRadius: 7,
+        borderRadius: 12,
         overflow: "hidden",
         fontSize: 12,
-        border: isError ? "1px solid rgba(248,113,113,0.45)" : "1px solid rgba(34,197,94,0.25)",
-        background: isError ? "rgba(248,113,113,0.05)" : "rgba(34,197,94,0.04)",
+        border: isError ? "1px solid color-mix(in srgb, var(--danger) 45%, transparent)" : "1px solid var(--border)",
+        background: "var(--tool-bg)",
       }}
     >
       {/* ── Tool call header ── */}
@@ -1243,21 +1260,33 @@ function ToolCallBlock({ block, result, notRun, duration, clock, onOpenSubagent,
           style={{
             display: "flex",
             alignItems: "center",
-            gap: 7,
+            gap: 8,
             flex: 1,
             minWidth: 0,
-            padding: "6px 10px",
+            padding: "8px 14px",
             background: "none",
             border: "none",
             color: "var(--text-muted)",
             cursor: "pointer",
-            fontSize: 12,
+            fontSize: 11.5,
+            fontFamily: "var(--font-mono)",
             textAlign: "left",
           }}
         >
           <span
+            aria-hidden="true"
+            className={isToolRunning ? "animate-pulse" : undefined}
+            style={{
+              width: 6,
+              height: 6,
+              borderRadius: "50%",
+              flexShrink: 0,
+              background: isError ? "var(--danger)" : "var(--accent)",
+            }}
+          />
+          <span
             title={mcpLabel ? block.toolName : undefined}
-            style={{ color: isError ? "#f87171" : "#16a34a", fontFamily: "var(--font-mono)", fontWeight: 600, fontSize: 11, flexShrink: 0 }}
+            style={{ color: isError ? "var(--danger)" : "var(--accent)", fontFamily: "var(--font-mono)", fontWeight: 500, fontSize: 11.5, flexShrink: 0 }}
           >
             {mcpLabel ? (
               <>
@@ -1266,7 +1295,7 @@ function ToolCallBlock({ block, result, notRun, duration, clock, onOpenSubagent,
               </>
             ) : block.toolName}
           </span>
-          <span style={{ color: "var(--text-dim)", fontFamily: "var(--font-mono)", fontSize: 11, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>
+          <span style={{ color: "var(--text-muted)", fontFamily: "var(--font-mono)", fontSize: 11.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>
             {isStreamingInput
               ? t("chat.generatingToolInput")
               : (patchLabel ?? (codemode ? codemodeScriptPreview(codemode.code) : toolInputPreview(block.input, resultPatchPath, block.toolName)))}
@@ -1301,7 +1330,7 @@ function ToolCallBlock({ block, result, notRun, duration, clock, onOpenSubagent,
 
       {/* ── A web plugin's card: shown expanded, and always while it waits on an answer ── */}
       {showWebCard && (expanded || webCard.requestId !== null) && (
-        <div style={{ borderTop: isError ? "1px solid rgba(248,113,113,0.25)" : "1px solid rgba(34,197,94,0.2)", background: "var(--bg)" }}>
+        <div style={{ borderTop: "1px solid var(--border)", background: "var(--bg-panel)" }}>
           <PluginToolCard
             sessionId={webCard.sessionId}
             cwd={webCard.cwd}
@@ -1320,9 +1349,9 @@ function ToolCallBlock({ block, result, notRun, duration, clock, onOpenSubagent,
         toolFields ? (
           <div
             style={{
-              padding: "6px 10px 8px",
-              background: "var(--bg-subtle)",
-              borderTop: isError ? "1px solid rgba(248,113,113,0.25)" : "1px solid rgba(34,197,94,0.2)",
+              padding: "8px 14px 10px",
+              background: "var(--bg-panel)",
+              borderTop: "1px solid var(--border)",
             }}
           >
             <ToolFieldRows fields={toolFields} />
@@ -1331,13 +1360,13 @@ function ToolCallBlock({ block, result, notRun, duration, clock, onOpenSubagent,
           <pre
             style={{
               margin: 0,
-              padding: "8px 10px",
+              padding: "10px 14px",
               color: "var(--text-muted)",
-              fontSize: "calc(12px + var(--chat-font-size-offset, 0px))",
-              lineHeight: 1.5,
+              fontSize: "calc(11px + var(--chat-font-size-offset, 0px))",
+              lineHeight: 1.55,
               overflow: "auto",
-              background: "var(--bg-subtle)",
-              borderTop: isError ? "1px solid rgba(248,113,113,0.25)" : "1px solid rgba(34,197,94,0.2)",
+              background: "var(--bg-panel)",
+              borderTop: "1px solid var(--border)",
               whiteSpace: "pre-wrap",
               wordBreak: "break-all",
             }}
