@@ -1,6 +1,7 @@
 import { configureHttpDispatcherFromSettings } from "@/lib/http-dispatcher";
 import { closeAllAgentEventStreams } from "@/lib/agent-event-stream";
 import { applyCodemodeWorkerDefault } from "@/lib/codemode-workers";
+import { startScheduler, stopScheduler } from "@/lib/scheduler";
 import { exitWithLauncher, ignoreClosedOutput } from "@/lib/server-process";
 
 export function registerNodeInstrumentation(): void {
@@ -21,9 +22,14 @@ export function registerNodeInstrumentation(): void {
   // In production Next 16 answers SIGINT/SIGTERM with server.close() and waits
   // for every connection to end, without a timeout. SSE streams only end when
   // the client disconnects, so close them here or the process never exits.
-  const shutdownStreams = () => closeAllAgentEventStreams();
+  const shutdownStreams = () => {
+    stopScheduler();
+    closeAllAgentEventStreams();
+  };
   process.on("SIGINT", shutdownStreams);
   process.on("SIGTERM", shutdownStreams);
+
+  startScheduler();
 
   // Next evaluates a route's code on its first request, so the first
   // /api/sessions used to pay for importing the whole pi SDK, seconds on

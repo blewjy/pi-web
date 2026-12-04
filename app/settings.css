@@ -2982,3 +2982,178 @@ select.mcp-add-input {
     }
   }
 }
+
+/* Settings › Schedules */
+.schedule-sidebar-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.schedule-sidebar-row > .config-sidebar-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.schedule-sidebar-row-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.schedule-sidebar-row-meta {
+  font-size: 11px;
+  color: var(--text-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedule-sidebar-row-switch {
+  flex-shrink: 0;
+  padding-right: 4px;
+}
+
+.schedule-sidebar-empty {
+  padding: 12px 10px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.schedule-error-banner {
+  padding: 8px 10px;
+  border: 1px solid rgba(229, 83, 75, 0.35);
+  border-radius: 6px;
+  background: rgba(229, 83, 75, 0.08);
+  color: #e5534b;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.schedule-runs-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.schedule-runs-empty {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.schedule-runs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.schedule-run-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  font-size: 12px;
+}
+
+.schedule-run-time {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-dim);
+  padding-top: 2px;
+}
+
+.schedule-run-duration {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-dim);
+  padding-top: 2px;
+  min-width: 34px;
+}
+
+.schedule-status-pill {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.schedule-status-pill.is-ok {
+  background: rgba(46, 160, 67, 0.14);
+  color: #2ea043;
+}
+
+.schedule-status-pill.is-skipped {
+  background: var(--bg-hover);
+  color: var(--text-muted);
+}
+
+.schedule-status-pill.is-failed {
+  background: rgba(229, 83, 75, 0.14);
+  color: #e5534b;
+}
+
+.schedule-status-pill.is-running {
+  background: var(--bg-selected);
+  color: var(--accent);
+}
+
+.schedule-run-detail {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.schedule-session-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.schedule-session-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--accent);
+  font-size: 11.5px;
+  line-height: 1.5;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.schedule-session-chip:hover,
+.schedule-session-chip:focus-visible {
+  background: var(--bg-selected);
+  border-color: var(--accent);
+  outline: none;
+}
+
+.schedule-run-muted {
+  color: var(--text-dim);
+  font-size: 11.5px;
+  padding-top: 1px;
+}
+
+.schedule-run-error {
+  color: #e5534b;
+  font-size: 11.5px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}

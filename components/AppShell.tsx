@@ -898,6 +898,23 @@ export function AppShell() {
       .catch(() => {});
   }, []);
 
+  const handleOpenSessionById = useCallback((sessionId: string, meta?: { cwd?: string; title?: string }) => {
+    setRefreshKey((k) => k + 1);
+    if (openSessionInPage(sessionId)) return;
+    const now = new Date().toISOString();
+    handleSelectSession({
+      id: sessionId,
+      path: "",
+      cwd: meta?.cwd ?? "",
+      created: now,
+      modified: now,
+      messageCount: 0,
+      firstMessage: "",
+      ...(meta?.title ? { name: meta.title } : {}),
+    });
+    hydrateSelectedSession(sessionId);
+  }, [handleSelectSession, hydrateSelectedSession, openSessionInPage]);
+
   // Called by ChatWindow when a new session gets its real id from pi
   const handleSessionCreated = useCallback((session: SessionInfo, sourceDraftKey: string) => {
     setRefreshKey((k) => k + 1);
@@ -2569,6 +2586,7 @@ export function AppShell() {
         projectTrust={projectTrust}
         onOpenTrustDialog={openProjectTrustDialog}
         onProjectTrustChanged={handleProjectTrustChanged}
+        onOpenSession={handleOpenSessionById}
       />
     )}
     {/* After Settings, so it opens above it (z-index 1100 over 1000) when Settings › MCP asks for it. */}
