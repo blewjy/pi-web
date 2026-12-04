@@ -13,7 +13,7 @@ export function GET() {
     scope: "/",
     display: "standalone",
     background_color: "#ffffff",
-    theme_color: "#1a1a1a",
+    theme_color: "#242424",
     categories: ["developer", "productivity"],
     lang: "en",
     icons: [

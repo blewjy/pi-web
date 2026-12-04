@@ -227,5 +227,27 @@ export function isDarkTheme(theme: ResolvedTheme): boolean {
   return DARK_THEMES.includes(theme);
 }
 
+export function syncThemeColor(doc: Document = document): string | null {
+  const win = doc.defaultView;
+  if (!win || typeof win.getComputedStyle !== "function") return null;
+  const color = win.getComputedStyle(doc.documentElement).getPropertyValue("--bg-panel").trim();
+  if (!color) return null;
+
+  const metas = doc.querySelectorAll('meta[name="theme-color"]');
+  if (metas.length > 0) {
+    for (const meta of metas) {
+      if (meta.getAttribute("content") !== color) {
+        meta.setAttribute("content", color);
+      }
+    }
+  } else if (doc.head) {
+    const meta = doc.createElement("meta");
+    meta.setAttribute("name", "theme-color");
+    meta.setAttribute("content", color);
+    doc.head.appendChild(meta);
+  }
+  return color;
+}
+
 // Apply the saved palette before first paint, including when storage is blocked.
 export const THEME_INIT_SCRIPT = `(function(){var t="auto";try{var s=localStorage.getItem("pi-theme");if(${JSON.stringify(THEME_OPTIONS.map((option) => option.id))}.includes(s))t=s}catch(e){}if(t==="auto")t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";var r=document.documentElement;r.dataset.theme=t;r.classList.toggle("dark",${JSON.stringify(DARK_THEMES)}.includes(t))})();`;
