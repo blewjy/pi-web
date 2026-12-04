@@ -4,11 +4,7 @@ import type { BlockingExtensionUiRequest, ExtensionUiRequest } from "./types";
 
 /**
  * Browser-side session attention, unread markers, completion chimes, desktop
- * notifications, and favicon badge coordination.
- *
- * Consolidates page-attention tracking, server-clock unread markers, cross-tab
- * chime deduplication, browser notifications, and favicon badge rendering into
- * one module with an injectable `SessionAttentionCoordinator` seam.
+ * notifications, and favicon badge helpers.
  */
 
 /* ── Page attention tracker ─────────────────────────────────────────────────── */
@@ -482,81 +478,4 @@ export function claimDoneChime(
   } catch {
     return true;
   }
-}
-
-/* ── Session attention coordinator (ports & adapters seam) ──────────────────── */
-
-export interface SessionAttentionAdapter {
-  storage: DoneChimeStorage | null;
-  now: () => number;
-  shouldNotify: () => boolean;
-  playSound: () => void;
-  showNotification: (options: BrowserNotificationOptions) => Promise<NotificationDelivery>;
-  syncFavicon: (counts: FaviconBadgeCounts) => void;
-}
-
-export interface ForegroundCompletionInput {
-  sessionId?: string;
-  soundEnabled: boolean;
-  completionNotificationsEnabled: boolean;
-  aborted?: boolean;
-  subagentsActive?: boolean;
-}
-
-export interface BackgroundCompletionInput {
-  sessionIds: readonly string[];
-  since: number;
-  soundEnabled: boolean;
-}
-
-export interface SessionAttentionCoordinator {
-  handleForegroundCompletion(input: ForegroundCompletionInput): boolean;
-  handleBackgroundCompletion(input: BackgroundCompletionInput): boolean;
-  handleAttentionRequest(request: ExtensionUiRequest, options: BrowserNotificationOptions): Promise<NotificationDelivery>;
-  syncFavicon(awaiting: number, unreadSessionIds: Set<string>, hiddenFinishedSessionIds?: Set<string>): void;
-}
-
-export function createSessionAttentionCoordinator(
-  adapter: Partial<SessionAttentionAdapter> = {},
-): SessionAttentionCoordinator {
-  const notifiedRequestIds = new Set<string>();
-  const getStorage = () => (adapter.storage !== undefined ? adapter.storage : getBrowserStorage());
-  const now = adapter.now ?? Date.now;
-  const shouldNotify = adapter.shouldNotify ?? (() => shouldShowBrowserNotification());
-  const playSound = adapter.playSound ?? (() => {});
-  const notify = adapter.showNotification ?? ((options) => showBrowserNotification(options));
-  const syncIcon = adapter.syncFavicon ?? syncFaviconBadge;
-
-  return {
-    handleForegroundCompletion(input) {
-      if (!input.completionNotificationsEnabled || !input.soundEnabled || input.aborted || input.subagentsActive) {
-        return false;
-      }
-      const at = now();
-      if (!input.sessionId || claimDoneChime([input.sessionId], at - DONE_CHIME_SAME_EVENT_MS, at, getStorage())) {
-        playSound();
-        return true;
-      }
-      return false;
-    },
-    handleBackgroundCompletion(input) {
-      if (!input.soundEnabled) return false;
-      if (claimDoneChime(input.sessionIds, input.since, now(), getStorage())) {
-        playSound();
-        return true;
-      }
-      return false;
-    },
-    async handleAttentionRequest(request, options) {
-      if (!shouldNotify()) return null;
-      if (!claimExtensionAttentionNotification(request, notifiedRequestIds)) return null;
-      return notify(options);
-    },
-    syncFavicon(awaiting, unreadSessionIds, hiddenFinishedSessionIds) {
-      syncIcon({
-        awaiting,
-        unread: countFaviconUnread(unreadSessionIds, hiddenFinishedSessionIds),
-      });
-    },
-  };
 }

@@ -166,7 +166,36 @@ export function mapServerEntry(name: string | undefined, entry: unknown, context
   const ownInputs = take("inputs");
   if (Array.isArray(ownInputs)) draft.inputs = new Map([...(context.inputs ?? []), ...readInputs(ownInputs)]);
 
-  // Transport.
+  const resolvedTransport = resolveEntryTransport(entry, serverName, draft, take, context);
+  if ("note" in resolvedTransport) return resolvedTransport;
+  const { transport, command, urlValue } = resolvedTransport;
+  draft.transport = transport;
+
+  if (transport === "stdio") {
+    const problem = mapStdio(draft, entry, command, take, value, context);
+    if (problem) return { note: problem };
+  } else {
+    mapHttp(draft, entry, urlValue!, take, value);
+  }
+
+  mapSharedEntryOptions(draft, entry, take, context);
+
+  for (const key of Object.keys(entry)) {
+    if (!used.has(key)) draft.note("dropped-key", { key });
+  }
+  return { draft };
+}
+
+type Take = (key: string) => unknown;
+type ValueOf = (text: string, resolved: boolean) => Segment[];
+
+function resolveEntryTransport(
+  entry: Record<string, unknown>,
+  serverName: string | undefined,
+  draft: ServerDraft,
+  take: Take,
+  context: EntryContext,
+): { transport: "stdio" | "http"; command: unknown; urlValue: string | undefined } | { note: McpImportNote } {
   const rawType = take("type");
   const command = take("command");
   const urlValue = [take("httpUrl"), take("url"), take("serverUrl")].find((candidate): candidate is string => typeof candidate === "string");
@@ -202,16 +231,16 @@ export function mapServerEntry(name: string | undefined, entry: unknown, context
   if ((transport === "stdio" && !hasCommand) || (transport === "http" && !hasUrl)) {
     return { note: { code: "no-command-or-url", params: serverParam(serverName) } };
   }
-  draft.transport = transport;
+  return { transport, command, urlValue };
+}
 
-  if (transport === "stdio") {
-    const problem = mapStdio(draft, entry, command, take, value, context);
-    if (problem) return { note: problem };
-  } else {
-    mapHttp(draft, entry, urlValue!, take, value);
-  }
-
-  // Options both transports share.
+function mapSharedEntryOptions(
+  draft: ServerDraft,
+  entry: Record<string, unknown>,
+  take: Take,
+  context: EntryContext,
+): void {
+  const { rawPi } = context;
   const timeout = take("timeout");
   if (timeout !== undefined) {
     if (rawPi) {
@@ -263,15 +292,7 @@ export function mapServerEntry(name: string | undefined, entry: unknown, context
     else if (description !== undefined) draft.note("dropped-key", { key: "description" });
   }
   mapToolFilters(draft, take("includeTools"), take("excludeTools"));
-
-  for (const key of Object.keys(entry)) {
-    if (!used.has(key)) draft.note("dropped-key", { key });
-  }
-  return { draft };
 }
-
-type Take = (key: string) => unknown;
-type ValueOf = (text: string, resolved: boolean) => Segment[];
 
 function mapStdio(
   draft: ServerDraft,

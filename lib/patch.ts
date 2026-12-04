@@ -28,6 +28,56 @@ interface PendingChangeLine {
   text: string;
 }
 
+function emptyDiffCell(): SplitDiffCell {
+  return { lineNo: null, text: "", type: "empty" };
+}
+
+function appendChangeBlock(
+  rows: SplitDiffRow[],
+  removed: PendingChangeLine[],
+  added: PendingChangeLine[],
+  changeMarkers: string[],
+): void {
+  const count = Math.max(removed.length, added.length);
+  for (let i = 0; i < count; i++) {
+    const left = removed[i]
+      ? { lineNo: removed[i].lineNo, text: removed[i].text, type: "removed" as const }
+      : emptyDiffCell();
+    const right = added[i]
+      ? { lineNo: added[i].lineNo, text: added[i].text, type: "added" as const }
+      : emptyDiffCell();
+    rows.push({ type: "line", left, right });
+  }
+  for (const marker of changeMarkers) rows.push({ type: "hunk", text: marker });
+}
+
+interface ParsedHunkHeader {
+  oldLineNo: number;
+  newLineNo: number;
+  oldCount: number;
+  newCount: number;
+  oldStart: number;
+  newStart: number;
+}
+
+function parseHunkHeader(line: string): ParsedHunkHeader | null {
+  const match = line.match(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
+  if (!match) return null;
+  const oldLineNo = Number(match[1]);
+  const newLineNo = Number(match[3]);
+  const oldCount = match[2] === undefined ? 1 : Number(match[2]);
+  const newCount = match[4] === undefined ? 1 : Number(match[4]);
+  // A side with no lines in the hunk names the line before it ("-5,0").
+  return {
+    oldLineNo,
+    newLineNo,
+    oldCount,
+    newCount,
+    oldStart: oldCount === 0 ? oldLineNo + 1 : oldLineNo,
+    newStart: newCount === 0 ? newLineNo + 1 : newLineNo,
+  };
+}
+
 export function parseUnifiedPatch(text: string): SplitDiffFile[] | null {
   const files: SplitDiffFile[] = [];
   let current: SplitDiffFile | null = null;
@@ -47,25 +97,8 @@ export function parseUnifiedPatch(text: string): SplitDiffFile[] | null {
   let added: PendingChangeLine[] = [];
   let changeMarkers: string[] = [];
 
-  const emptyCell = (): SplitDiffCell => ({ lineNo: null, text: "", type: "empty" });
   const flushChanges = () => {
-    if (!current) {
-      removed = [];
-      added = [];
-      changeMarkers = [];
-      return;
-    }
-    const count = Math.max(removed.length, added.length);
-    for (let i = 0; i < count; i++) {
-      const left = removed[i]
-        ? { lineNo: removed[i].lineNo, text: removed[i].text, type: "removed" as const }
-        : emptyCell();
-      const right = added[i]
-        ? { lineNo: added[i].lineNo, text: added[i].text, type: "added" as const }
-        : emptyCell();
-      current.rows.push({ type: "line", left, right });
-    }
-    for (const text of changeMarkers) current.rows.push({ type: "hunk", text });
+    if (current) appendChangeBlock(current.rows, removed, added, changeMarkers);
     removed = [];
     added = [];
     changeMarkers = [];
@@ -91,28 +124,25 @@ export function parseUnifiedPatch(text: string): SplitDiffFile[] | null {
       }
     }
 
-    const hunk = line.match(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/);
+    const hunk = parseHunkHeader(line);
     if (hunk) {
       if (!current) {
         current = { rows: [] };
         files.push(current);
       }
       flushChanges();
-      oldLineNo = Number(hunk[1]);
-      newLineNo = Number(hunk[3]);
-      hunkOldRemaining = hunk[2] === undefined ? 1 : Number(hunk[2]);
-      hunkNewRemaining = hunk[4] === undefined ? 1 : Number(hunk[4]);
-      // A side with no lines in the hunk names the line before it ("-5,0").
-      const oldStart = hunkOldRemaining === 0 ? oldLineNo + 1 : oldLineNo;
-      const newStart = hunkNewRemaining === 0 ? newLineNo + 1 : newLineNo;
+      oldLineNo = hunk.oldLineNo;
+      newLineNo = hunk.newLineNo;
+      hunkOldRemaining = hunk.oldCount;
+      hunkNewRemaining = hunk.newCount;
       if (prevHunkEnd) {
-        const oldGap = oldStart - prevHunkEnd.old;
-        const newGap = newStart - prevHunkEnd.new;
+        const oldGap = hunk.oldStart - prevHunkEnd.old;
+        const newGap = hunk.newStart - prevHunkEnd.new;
         if (oldGap > 0 || newGap > 0) {
           current.rows.push({ type: "gap", count: oldGap === newGap ? oldGap : null });
         }
       }
-      prevHunkEnd = { old: oldStart + hunkOldRemaining, new: newStart + hunkNewRemaining };
+      prevHunkEnd = { old: hunk.oldStart + hunkOldRemaining, new: hunk.newStart + hunkNewRemaining };
       current.rows.push({ type: "hunk", text: line });
       continue;
     }

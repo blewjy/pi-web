@@ -97,13 +97,6 @@ export interface ScheduleUpdateInput {
   thinkingLevel?: ThinkingLevel | null;
 }
 
-export interface PreCheckItem {
-  cwd?: string;
-  title?: string;
-  prompt?: string;
-  vars?: Record<string, string>;
-}
-
 export interface ResolvedSpawnItem {
   cwd: string;
   title?: string;

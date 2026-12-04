@@ -51,27 +51,9 @@ function addChild(childrenByParent: Map<string, string[]>, parentId: string, chi
   childrenByParent.set(parentId, children);
 }
 
-/**
- * Deletes `ids` and their subagent sessions. With `keepRunning`, a named
- * session is left alone when it or a subagent below it runs: a bulk delete
- * the user confirmed a moment ago must not stop a run that started since.
- */
-export async function deleteSessions(
-  ids: readonly string[],
-  options: { keepRunning?: boolean } = {},
-): Promise<SessionDeleteResult> {
-  const targets = new Map<string, string>();
-  const missing: string[] = [];
-  for (const id of new Set(ids)) {
-    const filePath = await resolveSessionPath(id);
-    if (filePath) targets.set(id, filePath);
-    else missing.push(id);
-  }
-  if (targets.size === 0) return { deleted: [], missing, running: [] };
-
-  // Read only the bounded headers before deleting.
+function readParentHeaders(filePaths: Iterable<string>): Map<string, string | undefined> {
   const parentPathByKey = new Map<string, string | undefined>();
-  for (const filePath of targets.values()) {
+  for (const filePath of filePaths) {
     let parentSessionPath: string | undefined;
     try {
       parentSessionPath = readSessionHeader(filePath)?.parentSession;
@@ -81,10 +63,24 @@ export async function deleteSessions(
     }
     parentPathByKey.set(sessionPathKey(filePath), parentSessionPath);
   }
+  return parentPathByKey;
+}
 
-  const targetPathKeys = new Set([...targets.values()].map((path) => sessionPathKey(path)));
-  const targetDirs = new Set([...targets.values()].map((path) => dirname(path)));
-  // Deleting a session also deletes every persisted or live subagent below it.
+/**
+ * Discovers every persisted or live subagent/side child session from the global
+ * catalogue plus the target directories (in case the catalogue is stale).
+ */
+async function collectChildSessions(targetPaths: Iterable<string>): Promise<{
+  childrenByParent: Map<string, string[]>;
+  sessionPaths: Map<string, string>;
+}> {
+  const targetPathKeys = new Set<string>();
+  const targetDirs = new Set<string>();
+  for (const path of targetPaths) {
+    targetPathKeys.add(sessionPathKey(path));
+    targetDirs.add(dirname(path));
+  }
+
   const sessions = mergeSessionLists(
     await listAllSessions({ force: true }),
     getRpcSessionInfos({ includeTransient: true }),
@@ -96,6 +92,7 @@ export async function deleteSessions(
     }
   }
   const sessionPaths = new Map(sessions.map((session) => [session.id, session.path]));
+
   // Include local files even when the global catalogue is stale or incomplete.
   for (const dir of targetDirs) {
     try {
@@ -125,12 +122,22 @@ export async function deleteSessions(
     } catch { /* skip if dir unreadable */ }
   }
 
-  // Each named session with the subagents below it, children before their
-  // parent: wrappers are shut down in this order.
-  const runningIds = options.keepRunning ? new Set(getRunningRpcSessionIds()) : new Set<string>();
+  return { childrenByParent, sessionPaths };
+}
+
+/**
+ * Expands each target session into its subagent/side family (children before
+ * their parent so wrappers shut down in that order), skipping any family that
+ * contains a running session when `runningIds` is populated.
+ */
+function collectDeletableSessionIds(
+  targetIds: Iterable<string>,
+  childrenByParent: Map<string, string[]>,
+  runningIds: Set<string>,
+): { deletedSessionIds: Set<string>; running: string[] } {
   const deletedSessionIds = new Set<string>();
   const running: string[] = [];
-  for (const id of targets.keys()) {
+  for (const id of targetIds) {
     if (deletedSessionIds.has(id)) continue;
     const family: string[] = [];
     const seen = new Set<string>();
@@ -147,18 +154,21 @@ export async function deleteSessions(
     }
     for (const sessionId of family) deletedSessionIds.add(sessionId);
   }
+  return { deletedSessionIds, running };
+}
 
-  const deletedPaths = new Map<string, string>();
-  for (const deletedId of deletedSessionIds) {
-    const sessionPath = targets.get(deletedId) ?? sessionPaths.get(deletedId) ?? getRpcSession(deletedId)?.sessionFile
-      ?? await resolveSessionPath(deletedId);
-    if (sessionPath) deletedPaths.set(deletedId, sessionPath);
-  }
+/**
+ * Re-attaches any surviving session whose `parentSession` points to a deleted
+ * file to the nearest ancestor that remains (cascade re-parent).
+ */
+function reparentSurvivingChildren(
+  deletedPaths: Map<string, string>,
+  parentPathByKey: Map<string, string | undefined>,
+): void {
+  if (deletedPaths.size === 0) return;
+
   const deletedPathKeys = new Map([...deletedPaths.values()].map((path) => [sessionPathKey(path), path]));
-
-  // A session left behind whose parent goes is re-attached to the nearest
-  // ancestor that stays (cascade re-parent).
-  const survivingParent = (parentSessionPath: string | undefined): string | undefined => {
+  const findSurvivingParent = (parentSessionPath: string | undefined): string | undefined => {
     const seen = new Set<string>();
     let current = parentSessionPath;
     while (current) {
@@ -177,66 +187,102 @@ export async function deleteSessions(
     }
     return undefined;
   };
-  if (deletedPaths.size > 0) {
-    const scanDirs = new Set([...deletedPaths.values()].map((path) => dirname(path)));
-    for (const dir of scanDirs) {
-      try {
-        const files = readdirSync(dir).filter(
-          (file) => file.endsWith(".jsonl") && !deletedPathKeys.has(sessionPathKey(join(dir, file))),
-        );
-        for (const file of files) {
-          const childPath = join(dir, file);
-          try {
-            // The bounded header says whether it needs a rewrite at all.
-            const childParent = readSessionHeader(childPath)?.parentSession;
-            if (!childParent || !deletedPathKeys.has(sessionPathKey(childParent))) continue;
-            const parentSessionPath = survivingParent(childParent);
-            let parentSessionId: string | undefined;
-            if (parentSessionPath) {
-              try {
-                // The parent may have been deleted or moved already; treat it as absent.
-                parentSessionId = readSessionHeader(parentSessionPath)?.id;
-              } catch {
-                parentSessionId = undefined;
-              }
+
+  const scanDirs = new Set([...deletedPaths.values()].map((path) => dirname(path)));
+  for (const dir of scanDirs) {
+    try {
+      const files = readdirSync(dir).filter(
+        (file) => file.endsWith(".jsonl") && !deletedPathKeys.has(sessionPathKey(join(dir, file))),
+      );
+      for (const file of files) {
+        const childPath = join(dir, file);
+        try {
+          // The bounded header says whether it needs a rewrite at all.
+          const childParent = readSessionHeader(childPath)?.parentSession;
+          if (!childParent || !deletedPathKeys.has(sessionPathKey(childParent))) continue;
+          const parentSessionPath = findSurvivingParent(childParent);
+          let parentSessionId: string | undefined;
+          if (parentSessionPath) {
+            try {
+              // The parent may have been deleted or moved already; treat it as absent.
+              parentSessionId = readSessionHeader(parentSessionPath)?.id;
+            } catch {
+              parentSessionId = undefined;
             }
-            const lines = readFileSync(childPath, "utf8").split("\n");
-            const header = JSON.parse(lines[0]) as { type?: string; parentSession?: string };
-            if (header.type !== "session") continue;
-            // Rewrite header with new parentSession
-            header.parentSession = parentSessionPath;
-            lines[0] = JSON.stringify(header);
-            if (parentSessionPath && parentSessionId) {
-              for (let index = 1; index < lines.length; index += 1) {
-                let entry: { type?: string; customType?: string; data?: unknown };
-                try {
-                  entry = JSON.parse(lines[index]);
-                } catch {
-                  continue;
-                }
-                if (
-                  entry.type !== "custom"
-                  || entry.customType !== SUBAGENT_META_TYPE
-                  || typeof entry.data !== "object"
-                  || entry.data === null
-                  || Array.isArray(entry.data)
-                ) continue;
-                entry.data = {
-                  ...entry.data,
-                  parentSessionId,
-                  parentSessionPath,
-                };
-                lines[index] = JSON.stringify(entry);
-                break;
-              }
-            }
-            // Atomic: a process killed mid-write must not leave the child truncated.
-            writeSessionFileAtomicSync(childPath, lines.join("\n"));
-          } catch { /* skip malformed */ }
-        }
-      } catch { /* skip if dir unreadable */ }
-    }
+          }
+          const lines = readFileSync(childPath, "utf8").split("\n");
+          const header = JSON.parse(lines[0]) as { type?: string; parentSession?: string };
+          if (header.type !== "session") continue;
+          header.parentSession = parentSessionPath;
+          lines[0] = JSON.stringify(header);
+          if (parentSessionPath && parentSessionId) {
+            rewriteSubagentParentMeta(lines, parentSessionId, parentSessionPath);
+          }
+          // Atomic: a process killed mid-write must not leave the child truncated.
+          writeSessionFileAtomicSync(childPath, lines.join("\n"));
+        } catch { /* skip malformed */ }
+      }
+    } catch { /* skip if dir unreadable */ }
   }
+}
+
+function rewriteSubagentParentMeta(lines: string[], parentSessionId: string, parentSessionPath: string): void {
+  for (let index = 1; index < lines.length; index += 1) {
+    let entry: { type?: string; customType?: string; data?: unknown };
+    try {
+      entry = JSON.parse(lines[index]);
+    } catch {
+      continue;
+    }
+    if (
+      entry.type !== "custom"
+      || entry.customType !== SUBAGENT_META_TYPE
+      || typeof entry.data !== "object"
+      || entry.data === null
+      || Array.isArray(entry.data)
+    ) continue;
+    entry.data = {
+      ...entry.data,
+      parentSessionId,
+      parentSessionPath,
+    };
+    lines[index] = JSON.stringify(entry);
+    break;
+  }
+}
+
+/**
+ * Deletes `ids` and their subagent sessions. With `keepRunning`, a named
+ * session is left alone when it or a subagent below it runs: a bulk delete
+ * the user confirmed a moment ago must not stop a run that started since.
+ */
+export async function deleteSessions(
+  ids: readonly string[],
+  options: { keepRunning?: boolean } = {},
+): Promise<SessionDeleteResult> {
+  const targets = new Map<string, string>();
+  const missing: string[] = [];
+  for (const id of new Set(ids)) {
+    const filePath = await resolveSessionPath(id);
+    if (filePath) targets.set(id, filePath);
+    else missing.push(id);
+  }
+  if (targets.size === 0) return { deleted: [], missing, running: [] };
+
+  // Read only the bounded headers before deleting.
+  const parentPathByKey = readParentHeaders(targets.values());
+  const { childrenByParent, sessionPaths } = await collectChildSessions(targets.values());
+  const runningIds = options.keepRunning ? new Set(getRunningRpcSessionIds()) : new Set<string>();
+  const { deletedSessionIds, running } = collectDeletableSessionIds(targets.keys(), childrenByParent, runningIds);
+
+  const deletedPaths = new Map<string, string>();
+  for (const deletedId of deletedSessionIds) {
+    const sessionPath = targets.get(deletedId) ?? sessionPaths.get(deletedId) ?? getRpcSession(deletedId)?.sessionFile
+      ?? await resolveSessionPath(deletedId);
+    if (sessionPath) deletedPaths.set(deletedId, sessionPath);
+  }
+
+  reparentSurvivingChildren(deletedPaths, parentPathByKey);
 
   for (const deletedId of deletedSessionIds) {
     try { await abortSubagent(deletedId); } catch { /* ordinary session, idle or completed */ }

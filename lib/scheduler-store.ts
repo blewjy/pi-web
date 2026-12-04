@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { writePrivateFileAtomicSync } from "./atomic-file";
 import { errorCode } from "./errors";
+import { isRecord as isPlainObject } from "./is-record";
 import { serializeByKey } from "./key-serializer";
 import { readRegularFileText } from "./regular-file";
 import { isThinkingLevel } from "./thinking-levels";
@@ -56,10 +57,6 @@ function backupCorruptFile(filePath: string): void {
       console.warn(`[pi-web] failed to back up corrupt scheduler file ${filePath}:`, error);
     }
   }
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 function normalizeModelRef(value: unknown): ScheduleModelRef | undefined {

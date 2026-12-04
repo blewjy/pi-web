@@ -16,11 +16,9 @@ const {
   scrambleFrame,
   scrambleFrameCount,
 } = await jiti.import("./PiWebTitle.tsx");
-const { SIDEBAR_MIN_WIDTH } = await jiti.import("@/lib/panel-layout.ts");
 const { getLocalePlugin } = await jiti.import("@/lib/i18n/registry.ts");
 
 const css = await readFile(new URL("../app/sidebar.css", import.meta.url), "utf8");
-const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 
 /** A rule's declarations (its first rule for the selector). */
 function rule(selector) {

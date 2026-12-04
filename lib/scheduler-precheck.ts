@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { errorMessage } from "./errors";
+import { isRecord as isPlainObject } from "./is-record";
 import { sanitizeProjectCommandEnvironment } from "./project-command-env";
 import {
   DEFAULT_PRECHECK_TIMEOUT_SECONDS,
@@ -49,10 +50,6 @@ export type PreCheckParseResult =
   | { kind: "skipped" }
   | { kind: "spawn"; items: ResolvedSpawnItem[] }
   | { kind: "failed"; error: string };
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
 
 function coerceVars(raw: unknown, itemIndex: number): { ok: true; vars: Record<string, string> } | { ok: false; error: string } {
   if (raw === undefined || raw === null) return { ok: true, vars: {} };

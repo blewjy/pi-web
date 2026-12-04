@@ -160,6 +160,51 @@ function rewriteEscapedInlineCodeBackticks(line: string): string {
 // opening run is kept (no lookbehind, see AGENTS.md).
 const inlineCodeSpanPattern = /(^|[^`])(`+)(?!`)[^\n]*?[^`\n]\2(?!`)/g;
 
+/** Matches a single-line display math line (`\[...\]`, `[math]`, or `$$...$$`). */
+function matchSingleLineDisplayMath(line: string): { indent: string; math: string } | null {
+  const bracketDisplay = line.match(/^([ ]{0,3})\\\[[ \t]*(.+?)[ \t]*\\\][ \t]*$/);
+  if (bracketDisplay) {
+    const math = bracketDisplay[2].trim();
+    if (math) return { indent: bracketDisplay[1], math };
+  }
+
+  const looseBracketDisplay = line.match(/^([ ]{0,3})\[[ \t]*(.+?)[ \t]*\][ \t]*$/);
+  if (looseBracketDisplay) {
+    const math = looseBracketDisplay[2].trim();
+    if (isLikelyMathExpression(math)) return { indent: looseBracketDisplay[1], math };
+  }
+
+  const dollarDisplay = line.match(/^([ \t]{0,3})\$\$(.+)\$\$[ \t]*$/);
+  if (dollarDisplay) {
+    const math = dollarDisplay[2].trim();
+    if (math) return { indent: dollarDisplay[1], math };
+  }
+
+  return null;
+}
+
+/**
+ * Emits a `$$`-fenced display math block keeping every content line indented
+ * together with its fence. Without matching indentation, a formula nested
+ * inside a GFM list item becomes a "lazy continuation" line and remark-math
+ * mis-parses the fence pair.
+ */
+function pushDisplayMathBlock(
+  out: string[],
+  indent: string,
+  bodyLines: readonly string[],
+  leadingLine?: string,
+  trailingLine?: string,
+): void {
+  out.push(`${indent}$$`);
+  if (leadingLine) out.push(`${indent}${leadingLine}`);
+  for (const mathLine of bodyLines) {
+    out.push(indentDisplayMathContent(mathLine, indent));
+  }
+  if (trailingLine) out.push(`${indent}${trailingLine}`);
+  out.push(`${indent}$$`);
+}
+
 export function normalizeDisplayMath(markdown: string): string {
   const lineBreak = markdown.includes("\r\n") ? "\r\n" : "\n";
   const lines = markdown.split(/\r?\n/);
@@ -223,67 +268,18 @@ export function normalizeDisplayMath(markdown: string): string {
       continue;
     }
 
-    const bracketDisplayOneLine = line.match(/^([ ]{0,3})\\\[[ \t]*(.+?)[ \t]*\\\][ \t]*$/);
-    if (bracketDisplayOneLine) {
-      const math = bracketDisplayOneLine[2].trim();
-      if (math) {
-        // Keep the content line indented together with the `$$` fence. When the
-        // formula is nested inside a GFM list item (indented `$$`), a content line
-        // at column 0 becomes a "lazy continuation" line, which makes remark-math
-        // mis-parse the fence pair: the opening `$$` turns into an empty math node
-        // and the closing one swallows the rest of the document as math content.
-        normalized.push(
-          `${bracketDisplayOneLine[1]}$$`,
-          `${bracketDisplayOneLine[1]}${math}`,
-          `${bracketDisplayOneLine[1]}$$`,
-        );
-        continue;
-      }
-    }
-
-    const looseBracketDisplayOneLine = line.match(/^([ ]{0,3})\[[ \t]*(.+?)[ \t]*\][ \t]*$/);
-    if (looseBracketDisplayOneLine) {
-      const math = looseBracketDisplayOneLine[2].trim();
-      if (isLikelyMathExpression(math)) {
-        normalized.push(
-          `${looseBracketDisplayOneLine[1]}$$`,
-          `${looseBracketDisplayOneLine[1]}${math}`,
-          `${looseBracketDisplayOneLine[1]}$$`,
-        );
-        continue;
-      }
+    const singleLine = matchSingleLineDisplayMath(line);
+    if (singleLine) {
+      pushDisplayMathBlock(normalized, singleLine.indent, [], singleLine.math);
+      continue;
     }
 
     const bracketDisplayStart = line.match(/^([ ]{0,3})\\\[[ \t]*$/);
     if (bracketDisplayStart) {
       const closingIndex = findBracketDisplayClose(lines, index + 1);
       if (closingIndex !== -1) {
-        // Same lazy-continuation guard as above: indent content lines that sit at
-        // column 0 so the block stays parseable when nested inside a list item.
-        normalized.push(
-          `${bracketDisplayStart[1]}$$`,
-          ...lines.slice(index + 1, closingIndex).map((mathLine) =>
-            indentDisplayMathContent(mathLine, bracketDisplayStart[1]),
-          ),
-          `${bracketDisplayStart[1]}$$`,
-        );
+        pushDisplayMathBlock(normalized, bracketDisplayStart[1], lines.slice(index + 1, closingIndex));
         index = closingIndex;
-        continue;
-      }
-    }
-
-    const displayMathMatch = line.match(/^([ \t]{0,3})\$\$(.+)\$\$[ \t]*$/);
-    if (displayMathMatch) {
-      const math = displayMathMatch[2].trim();
-      if (math) {
-        // See the comment on bracketDisplayOneLine: without matching indentation,
-        // a formula nested in a GFM list item is mis-parsed by remark-math and the
-        // text after the formula renders as a garbled KaTeX error block.
-        normalized.push(
-          `${displayMathMatch[1]}$$`,
-          `${displayMathMatch[1]}${math}`,
-          `${displayMathMatch[1]}$$`,
-        );
         continue;
       }
     }
@@ -300,19 +296,9 @@ export function normalizeDisplayMath(markdown: string): string {
       // Only treat this as a block opener if no other `$$` is embedded mid-line
       // (e.g. `$$x$$ and text` stays untouched and is rendered as inline math).
       if (firstLine && !firstLine.includes("$$")) {
-        const closing = findDisplayMathClose(
-          lines,
-          index + 1,
-          indent,
-          unmatchedDisplayMathUntil,
-        );
+        const closing = findDisplayMathClose(lines, index + 1, indent, unmatchedDisplayMathUntil);
         if (closing) {
-          normalized.push(`${indent}$$`, `${indent}${firstLine}`);
-          for (let j = index + 1; j < closing.index; j++) {
-            normalized.push(indentDisplayMathContent(lines[j], indent));
-          }
-          if (closing.content) normalized.push(`${indent}${closing.content}`);
-          normalized.push(`${indent}$$`);
+          pushDisplayMathBlock(normalized, indent, lines.slice(index + 1, closing.index), firstLine, closing.content);
           index = closing.index;
           continue;
         }
@@ -323,26 +309,14 @@ export function normalizeDisplayMath(markdown: string): string {
     // need fixing: (1) when the closing `$$` is glued to the last content line
     // (e.g. `z = w$$`) remark-math never finds a valid closing fence and swallows
     // the rest of the document; (2) inside a list item, content lines at column 0
-    // are lazy continuations that break the math flow. Both are fixed by moving
-    // the closing `$$` to its own line and re-indenting lazy content lines.
-    // A column-0 block with a properly detached closing `$$` is left untouched
-    // (remark-math already parses it correctly).
+    // are lazy continuations that break the math flow. A column-0 block with a
+    // properly detached closing `$$` is left untouched (remark-math already parses it).
     const displayMathBareOpen = line.match(/^([ \t]{0,3})\$\$\s*$/);
     if (displayMathBareOpen) {
       const indent = displayMathBareOpen[1];
-      const closing = findDisplayMathClose(
-        lines,
-        index + 1,
-        indent,
-        unmatchedDisplayMathUntil,
-      );
+      const closing = findDisplayMathClose(lines, index + 1, indent, unmatchedDisplayMathUntil);
       if (closing && (closing.glued || indent !== "")) {
-        normalized.push(`${indent}$$`);
-        for (let j = index + 1; j < closing.index; j++) {
-          normalized.push(indentDisplayMathContent(lines[j], indent));
-        }
-        if (closing.content) normalized.push(`${indent}${closing.content}`);
-        normalized.push(`${indent}$$`);
+        pushDisplayMathBlock(normalized, indent, lines.slice(index + 1, closing.index), undefined, closing.content);
         index = closing.index;
         continue;
       }

@@ -553,19 +553,6 @@ export function serializeMcpConfig(document: Record<string, unknown>, originalTe
   return `${JSON.stringify(document, null, indent)}\n`;
 }
 
-/**
- * The document the SDK's editors read: `{}` for a missing file, else the
- * parsed text, which must be an object whose `mcpServers` is an object when
- * present. A syntax error never quotes the file (`jsonErrorMessage()`), which
- * may hold secrets.
- */
-export function parseMcpConfigDocument(text: string | undefined, path: string): Record<string, unknown> {
-  if (text === undefined) return {};
-  const result = parseMcpConfigJson(text);
-  if (!result.ok) throw new McpConfigWriteError(result.reason, path, `${path}: ${result.error}`);
-  return result.document;
-}
-
 // ---------------------------------------------------------------------------
 // Where a file is written
 // ---------------------------------------------------------------------------

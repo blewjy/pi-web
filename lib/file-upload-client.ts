@@ -34,11 +34,6 @@ export function uploadTotalBytes(items: readonly UploadItem[]): number {
   return items.reduce((total, item) => total + item.file.size, 0);
 }
 
-/** Files written under their own names. */
-export function fileUploadItems(files: readonly File[]): UploadItem[] {
-  return files.map((file) => ({ file, path: file.name }));
-}
-
 /** `.DS_Store`, `.git`: entries an uploaded folder leaves out. */
 export function isHiddenEntryName(name: string): boolean {
   return name.startsWith(".");

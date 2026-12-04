@@ -8,6 +8,8 @@
 // both sides apply, so the client can apply a change optimistically exactly as
 // the server will. Client-safe: no Node imports.
 
+import { isRecord as isPlainObject } from "./is-record";
+
 export const SESSION_UI_STATE_VERSION = 1;
 /** The session ids pi writes (UUIDs); same as `lib/session-reader.ts`. */
 export const SESSION_ID_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
@@ -97,10 +99,6 @@ export type SessionUiStateRefusalReason = "request-denied" | "content-type" | "i
 export interface SessionUiStateErrorResponse { error: string; reason: SessionUiStateRefusalReason }
 
 const hasOwn = (record: object, key: string): boolean => Object.prototype.hasOwnProperty.call(record, key);
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** Epoch ms as the file and requests carry them. */
 function isTimestamp(value: unknown): value is number {

@@ -170,15 +170,6 @@ export function FolderIcon(props: SidebarIconProps) {
   return <SidebarIcon {...props}><path d="M3 8a2 2 0 0 1 2-2h3.4l1.9 1.9H19a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /></SidebarIcon>;
 }
 
-export function FileIcon(props: SidebarIconProps) {
-  return (
-    <SidebarIcon {...props}>
-      <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" />
-      <path d="M14 3v5h5" />
-    </SidebarIcon>
-  );
-}
-
 export function FolderPlusIcon(props: SidebarIconProps) {
   return (
     <SidebarIcon {...props}>
@@ -198,68 +189,11 @@ export function FolderOpenIcon(props: SidebarIconProps) {
   );
 }
 
-export function TerminalIcon(props: SidebarIconProps) {
-  return (
-    <SidebarIcon {...props}>
-      <polyline points="4 17 10 11 4 5" />
-      <line x1="12" y1="19" x2="20" y2="19" />
-    </SidebarIcon>
-  );
-}
-
-export function ClockIcon(props: SidebarIconProps) {
-  return (
-    <SidebarIcon {...props}>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </SidebarIcon>
-  );
-}
-
 export function SearchIcon(props: SidebarIconProps) {
   return (
     <SidebarIcon {...props}>
       <circle cx="11" cy="11" r="7" />
       <path d="m20 20-4-4" />
-    </SidebarIcon>
-  );
-}
-
-export function UploadIcon(props: SidebarIconProps) {
-  return (
-    <SidebarIcon {...props}>
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-      <path d="m17 8-5-5-5 5" />
-      <path d="M12 3v12" />
-    </SidebarIcon>
-  );
-}
-
-export function DownloadIcon(props: SidebarIconProps) {
-  return (
-    <SidebarIcon {...props}>
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-      <path d="m7 10 5 5 5-5" />
-      <path d="M12 15V3" />
-    </SidebarIcon>
-  );
-}
-
-export function RefreshIcon(props: SidebarIconProps) {
-  return (
-    <SidebarIcon {...props}>
-      <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-      <path d="M3 3v5h5" />
-    </SidebarIcon>
-  );
-}
-
-/** Git changes: a commit on a line. */
-export function ChangesIcon(props: SidebarIconProps) {
-  return (
-    <SidebarIcon {...props}>
-      <circle cx="12" cy="12" r="3" />
-      <path d="M3 12h6M15 12h6" />
     </SidebarIcon>
   );
 }

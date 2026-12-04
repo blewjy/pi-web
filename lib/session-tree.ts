@@ -478,19 +478,29 @@ function moreRowState(total: number, visible: number, revealed: number): { hidde
   return hidden > 0 || canShowLess ? { hidden, canShowLess } : null;
 }
 
-export function buildSessionTree(input: SessionTreeInput): SessionTreeModel {
-  const { uiState, runningIds, currentProject } = input;
-  const families = listSessionFamilies(input.sessions);
-  const resolver = createProjectResolver(uiState, currentProject);
+interface PartitionedFamilies {
+  archivedCount: number;
+  pinnedFamilies: SessionFamily[];
+  /** Live families outside the pinned section, newest first: the recent list's. */
+  otherFamilies: SessionFamily[];
+  /** Insertion order follows family activity (newest first). */
+  projectFamilies: Map<string, SessionFamily[]>;
+  projectActivity: Map<string, number>;
+  /** Projects with a live family that has a file (pinned families included). */
+  savedKeys: Set<string>;
+}
 
+function partitionFamilies(
+  families: SessionFamily[],
+  input: SessionTreeInput,
+  resolver: ReturnType<typeof createProjectResolver>,
+): PartitionedFamilies {
+  const { uiState, runningIds } = input;
   let archivedCount = 0;
   const pinnedFamilies: SessionFamily[] = [];
-  // Live families outside the pinned section, newest first: the recent list's.
   const otherFamilies: SessionFamily[] = [];
-  // Insertion order follows family activity (newest first).
   const projectFamilies = new Map<string, SessionFamily[]>();
   const projectActivity = new Map<string, number>();
-  // Projects with a live family that has a file (pinned families included).
   const savedKeys = new Set<string>();
 
   for (const family of families) {
@@ -513,29 +523,46 @@ export function buildSessionTree(input: SessionTreeInput): SessionTreeModel {
     else projectFamilies.set(key, [family]);
   }
 
-  // A spacer keeps the first section's header off the toolbar's line (#1338).
-  const rows: SidebarRow[] = [{ kind: "spacer", key: "top-spacer" }];
+  return { archivedCount, pinnedFamilies, otherFamilies, projectFamilies, projectActivity, savedKeys };
+}
 
-  // Pinned section: newest pin first; ties keep family activity order.
-  if (pinnedFamilies.length > 0) {
-    const pinnedAt = (family: SessionFamily) => finiteNumber(familyEntry(uiState, family.root.id)?.pinnedAt) ?? 0;
-    const sorted = pinnedFamilies
-      .map((family, index) => ({ family, index }))
-      .sort((a, b) => compareDesc(pinnedAt(a.family), pinnedAt(b.family)) || a.index - b.index)
-      .map(({ family }) => family);
-    const { running, awaiting, unread } = activityCounts(sorted, input);
-    rows.push({ kind: "pinned-header", key: "pinned-header", count: sorted.length, collapsed: input.pinnedCollapsed, running, awaiting, unread });
-    if (!input.pinnedCollapsed) {
-      const { visible, revealed, nextShown } = visibleFamilies(sorted, PINNED_VISIBLE_LIMIT, shownMoreFor(input.moreShown, PINNED_MORE_KEY), input);
-      for (const family of visible) {
-        rows.push(sessionRow(family, "pinned", resolver.get(familyProjectKey(family)), input));
-      }
-      const more = moreRowState(sorted.length, visible.length, revealed);
-      if (more) rows.push({ kind: "pinned-more", key: "pinned-more", ...more, nextShown });
+function pushPinnedSectionRows(
+  rows: SidebarRow[],
+  pinnedFamilies: SessionFamily[],
+  input: SessionTreeInput,
+  resolver: ReturnType<typeof createProjectResolver>,
+): void {
+  if (pinnedFamilies.length === 0) return;
+  const pinnedAt = (family: SessionFamily) => finiteNumber(familyEntry(input.uiState, family.root.id)?.pinnedAt) ?? 0;
+  const sorted = pinnedFamilies
+    .map((family, index) => ({ family, index }))
+    .sort((a, b) => compareDesc(pinnedAt(a.family), pinnedAt(b.family)) || a.index - b.index)
+    .map(({ family }) => family);
+  const { running, awaiting, unread } = activityCounts(sorted, input);
+  rows.push({ kind: "pinned-header", key: "pinned-header", count: sorted.length, collapsed: input.pinnedCollapsed, running, awaiting, unread });
+  if (!input.pinnedCollapsed) {
+    const { visible, revealed, nextShown } = visibleFamilies(sorted, PINNED_VISIBLE_LIMIT, shownMoreFor(input.moreShown, PINNED_MORE_KEY), input);
+    for (const family of visible) {
+      rows.push(sessionRow(family, "pinned", resolver.get(familyProjectKey(family)), input));
     }
-    rows.push({ kind: "spacer", key: "pinned-spacer" });
+    const more = moreRowState(sorted.length, visible.length, revealed);
+    if (more) rows.push({ kind: "pinned-more", key: "pinned-more", ...more, nextShown });
   }
+  rows.push({ kind: "spacer", key: "pinned-spacer" });
+}
 
+function orderSidebarProjects(
+  projectFamilies: Map<string, SessionFamily[]>,
+  projectActivity: Map<string, number>,
+  savedKeys: Set<string>,
+  input: SessionTreeInput,
+  resolver: ReturnType<typeof createProjectResolver>,
+): {
+  orderedProjects: SidebarProject[];
+  unorderedKeysByBand: { pinned: string[]; other: string[] };
+  projectKeysToRecord: string[];
+} {
+  const { uiState, currentProject } = input;
   // Projects: live non-pinned families, the current project, pinned projects.
   const projectKeys: string[] = [...projectFamilies.keys()];
   const seen = new Set(projectKeys);
@@ -585,15 +612,15 @@ export function buildSessionTree(input: SessionTreeInput): SessionTreeModel {
     .filter((project) => !rank.has(project.key) && recordable(project))
     .map((project) => project.key);
 
-  if (input.listMode === "recent" && input.recent) {
-    const shown = pushRecentRows(rows, otherFamilies, input, input.recent, (family) => resolver.get(familyProjectKey(family)));
-    if (archivedCount > 0) {
-      if (shown) rows.push({ kind: "spacer", key: "footer-spacer" });
-      rows.push({ kind: "footer-archived", key: "footer-archived", count: archivedCount });
-    }
-    return { rows, projects: orderedProjects, archivedCount, unorderedKeysByBand, projectKeysToRecord };
-  }
+  return { orderedProjects, unorderedKeysByBand, projectKeysToRecord };
+}
 
+function pushProjectGroupRows(
+  rows: SidebarRow[],
+  orderedProjects: SidebarProject[],
+  projectFamilies: Map<string, SessionFamily[]>,
+  input: SessionTreeInput,
+): void {
   for (const [index, project] of orderedProjects.entries()) {
     // A gap between two groups, open or folded (#1338): headers right on the
     // rows above them read as one list.
@@ -603,23 +630,57 @@ export function buildSessionTree(input: SessionTreeInput): SessionTreeModel {
     const { running, awaiting, unread } = activityCounts(groupFamilies, input);
     rows.push({ kind: "group", key: `group:${project.key}`, project, expanded, running, awaiting, unread });
 
-    if (expanded) {
-      if (groupFamilies.length === 0) {
-        rows.push({ kind: "group-empty", key: `empty:${project.key}`, project });
-      } else {
-        const { visible, revealed, nextShown } = visibleFamilies(groupFamilies, GROUP_VISIBLE_LIMIT, shownMoreFor(input.moreShown, project.key), input);
-        for (const family of visible) rows.push(sessionRow(family, "group", project, input));
-        const more = moreRowState(groupFamilies.length, visible.length, revealed);
-        if (more) rows.push({ kind: "group-more", key: `more:${project.key}`, projectKey: project.key, ...more, nextShown });
-      }
+    if (!expanded) continue;
+    if (groupFamilies.length === 0) {
+      rows.push({ kind: "group-empty", key: `empty:${project.key}`, project });
+    } else {
+      const { visible, revealed, nextShown } = visibleFamilies(groupFamilies, GROUP_VISIBLE_LIMIT, shownMoreFor(input.moreShown, project.key), input);
+      for (const family of visible) rows.push(sessionRow(family, "group", project, input));
+      const more = moreRowState(groupFamilies.length, visible.length, revealed);
+      if (more) rows.push({ kind: "group-more", key: `more:${project.key}`, projectKey: project.key, ...more, nextShown });
     }
   }
+}
 
-  if (archivedCount > 0) {
-    if (orderedProjects.length > 0) rows.push({ kind: "spacer", key: "footer-spacer" });
-    rows.push({ kind: "footer-archived", key: "footer-archived", count: archivedCount });
+function pushArchivedFooterRow(rows: SidebarRow[], archivedCount: number, hasContentAbove: boolean): void {
+  if (archivedCount <= 0) return;
+  if (hasContentAbove) rows.push({ kind: "spacer", key: "footer-spacer" });
+  rows.push({ kind: "footer-archived", key: "footer-archived", count: archivedCount });
+}
+
+export function buildSessionTree(input: SessionTreeInput): SessionTreeModel {
+  const families = listSessionFamilies(input.sessions);
+  const resolver = createProjectResolver(input.uiState, input.currentProject);
+  const {
+    archivedCount,
+    pinnedFamilies,
+    otherFamilies,
+    projectFamilies,
+    projectActivity,
+    savedKeys,
+  } = partitionFamilies(families, input, resolver);
+
+  // A spacer keeps the first section's header off the toolbar's line (#1338).
+  const rows: SidebarRow[] = [{ kind: "spacer", key: "top-spacer" }];
+  // Pinned section: newest pin first; ties keep family activity order.
+  pushPinnedSectionRows(rows, pinnedFamilies, input, resolver);
+
+  const { orderedProjects, unorderedKeysByBand, projectKeysToRecord } = orderSidebarProjects(
+    projectFamilies,
+    projectActivity,
+    savedKeys,
+    input,
+    resolver,
+  );
+
+  if (input.listMode === "recent" && input.recent) {
+    const shown = pushRecentRows(rows, otherFamilies, input, input.recent, (family) => resolver.get(familyProjectKey(family)));
+    pushArchivedFooterRow(rows, archivedCount, shown);
+    return { rows, projects: orderedProjects, archivedCount, unorderedKeysByBand, projectKeysToRecord };
   }
 
+  pushProjectGroupRows(rows, orderedProjects, projectFamilies, input);
+  pushArchivedFooterRow(rows, archivedCount, orderedProjects.length > 0);
   return { rows, projects: orderedProjects, archivedCount, unorderedKeysByBand, projectKeysToRecord };
 }
 
