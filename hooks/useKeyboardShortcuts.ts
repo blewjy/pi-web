@@ -62,7 +62,7 @@ export function isNewSessionShortcut(event: {
 }
 
 /**
- * Whether a keydown is Cmd+J (next session, `1`) or Cmd+K
+ * Whether a keydown is Cmd+Shift+J (next session, `1`) or Cmd+Shift+K
  * (previous session, `-1`). Returns `null` otherwise.
  */
 export function sessionStepDirection(event: {
@@ -72,7 +72,7 @@ export function sessionStepDirection(event: {
   ctrlKey: boolean;
   altKey: boolean;
 }): 1 | -1 | null {
-  if (!event.metaKey || event.shiftKey || event.ctrlKey || event.altKey) return null;
+  if (!event.metaKey || !event.shiftKey || event.ctrlKey || event.altKey) return null;
   const key = event.key.toLowerCase();
   if (key === "j") return 1;
   if (key === "k") return -1;
@@ -88,7 +88,7 @@ interface UseGlobalKeyboardShortcutsOptions {
   onNewSession?: (cwd: string) => void;
   /** The currently selected project directory (sidebar cwd). */
   activeCwd?: string | null;
-  /** Called when Cmd+J (`1`) or Cmd+K (`-1`) is pressed. */
+  /** Called when Cmd+Shift+J (`1`) or Cmd+Shift+K (`-1`) is pressed. */
   onStepSession?: (direction: 1 | -1) => void;
 }
 
@@ -99,8 +99,8 @@ interface UseGlobalKeyboardShortcutsOptions {
  *   Esc          – stop the running agent (via module-level abort handler)
  *   Ctrl+Alt+N   – create a new session in the active project directory
  *                  (see `isNewSessionShortcut()` for macOS and AltGr)
- *   Cmd+J        – select the next visible session in the sidebar
- *   Cmd+K        – select the previous visible session in the sidebar
+ *   Cmd+Shift+J  – select the next visible session in the sidebar
+ *   Cmd+Shift+K  – select the previous visible session in the sidebar
  *
  * Note: Esc inside <textarea> or <input> is deliberately NOT handled here.
  * ChatInput manages its own Esc logic (closing slash / @ file menus, stopping
@@ -121,7 +121,7 @@ export function useGlobalKeyboardShortcuts(
         return;
       }
 
-      // ---- Cmd+J / Cmd+K: next / previous session ----
+      // ---- Cmd+Shift+J / Cmd+Shift+K: next / previous session ----
       const step = sessionStepDirection(e);
       if (step !== null) {
         if (!onStepSession || e.defaultPrevented) return;

@@ -92,20 +92,20 @@ test("a KeyboardEvent without a code still matches by key", () => {
   assert.equal(shortcut({ key: "Dead", code: "" }), false);
 });
 
-function stepEvent({ key = "j", metaKey = true, shiftKey = false, ctrlKey = false, altKey = false } = {}) {
+function stepEvent({ key = "j", metaKey = true, shiftKey = true, ctrlKey = false, altKey = false } = {}) {
   return sessionStepDirection({ key, metaKey, shiftKey, ctrlKey, altKey });
 }
 
-test("Cmd+J steps down (1) and Cmd+K steps up (-1)", () => {
+test("Cmd+Shift+J steps down (1) and Cmd+Shift+K steps up (-1)", () => {
   assert.equal(stepEvent({ key: "j" }), 1);
   assert.equal(stepEvent({ key: "J" }), 1);
   assert.equal(stepEvent({ key: "k" }), -1);
   assert.equal(stepEvent({ key: "K" }), -1);
 });
 
-test("session step requires Cmd alone without Shift, Ctrl or Alt", () => {
+test("session step requires Cmd+Shift without Ctrl or Alt", () => {
   assert.equal(stepEvent({ metaKey: false }), null);
-  assert.equal(stepEvent({ shiftKey: true }), null);
+  assert.equal(stepEvent({ shiftKey: false }), null);
   assert.equal(stepEvent({ ctrlKey: true }), null);
   assert.equal(stepEvent({ altKey: true }), null);
   assert.equal(stepEvent({ key: "h" }), null);

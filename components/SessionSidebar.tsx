@@ -213,7 +213,7 @@ export interface SessionSidebarControl {
   startNewSessionIn(target: NewSessionTarget): void;
   /** The header "+" (Ctrl+Alt+N too): false when the sidebar has no folder to start in. */
   startNewSession(): boolean;
-  /** Step to the next (`1`) or previous (`-1`) visible session without wrapping (Cmd+J / K). */
+  /** Step to the next (`1`) or previous (`-1`) visible session without wrapping (Cmd+Shift+J / K). */
   stepSession(direction: 1 | -1): boolean;
   /**
    * Opens the folder picker; the validated folder goes to `onPicked`, which

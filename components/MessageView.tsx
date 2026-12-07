@@ -256,17 +256,21 @@ export function getModelDisplayName(
     ?? `${provider}/${responseModel}`;
 }
 
-function formatTime(ts?: number): string | null {
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+export function formatTime(ts?: number): string | null {
   if (!ts) return null;
   const d = new Date(ts);
-  const now = new Date();
-  const isToday = d.getFullYear() === now.getFullYear() &&
-    d.getMonth() === now.getMonth() &&
-    d.getDate() === now.getDate();
-  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  if (isToday) return time;
-  const date = d.toLocaleDateString([], { month: "short", day: "numeric", year: d.getFullYear() !== now.getFullYear() ? "numeric" : undefined });
-  return `${date} ${time}`;
+  if (Number.isNaN(d.getTime())) return null;
+  const weekday = WEEKDAYS[d.getDay()];
+  const day = d.getDate();
+  const month = MONTHS[d.getMonth()];
+  const hours24 = d.getHours();
+  const period = hours24 >= 12 ? "PM" : "AM";
+  const hours12 = String(hours24 % 12 || 12).padStart(2, "0");
+  const minutes = String(d.getMinutes()).padStart(2, "0");
+  return `${weekday}, ${day} ${month} ${hours12}:${minutes} ${period}`;
 }
 
 export function replaceUserMessageText(message: UserMessage, text: string): UserMessage {

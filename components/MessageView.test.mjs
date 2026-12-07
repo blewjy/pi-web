@@ -16,6 +16,7 @@ const {
   MessageView,
   PatchDiffFiles,
   ThinkingBlock,
+  formatTime,
   formatToolDuration,
   getModelDisplayName,
   getTokenEstimateText,
@@ -1346,4 +1347,14 @@ test("readImageUnsupportedModel reads only a read result's model name", () => {
   assert.equal(readImageUnsupportedModel("read", { imageUnsupportedByModel: "" }), null);
   assert.equal(readImageUnsupportedModel("read", { imageUnsupportedByModel: 3 }), null);
   assert.equal(readImageUnsupportedModel("read", undefined), null);
+});
+
+test("formatTime always uses the fixed 'Monday, 7 Dec 03:20 PM' format", () => {
+  assert.equal(formatTime(new Date(2026, 11, 7, 15, 20).getTime()), "Monday, 7 Dec 03:20 PM");
+  assert.equal(formatTime(new Date(2026, 0, 1, 0, 5).getTime()), "Thursday, 1 Jan 12:05 AM");
+  assert.equal(formatTime(new Date(2026, 5, 15, 12, 0).getTime()), "Monday, 15 Jun 12:00 PM");
+  assert.equal(formatTime(new Date(2026, 3, 9, 9, 4).getTime()), "Thursday, 9 Apr 09:04 AM");
+  assert.equal(formatTime(undefined), null);
+  assert.equal(formatTime(0), null);
+  assert.equal(formatTime(Number.NaN), null);
 });
